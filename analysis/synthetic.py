@@ -39,7 +39,7 @@ def make_tables(n_orders=60, seed=0, start="2026-11-16 09:00"):
             stages.append({
                 "stage_event_id": event_id, "order_id": order_id, "stage_code": code,
                 "stage": code.title(), "machine": MACHINES.get(code), "started_at": started,
-                "finished_at": finished, "operators": int(rng.choice([1, 2])),
+                "finished_at": finished, "operators": int(rng.choice([1, 2, 2, 3])),
                 "boxes_completed": quantity, "boxes_defective": defective,
                 "entry_mode": rng.choice(["realtime", "end_of_day"]), "created_at": finished,
             })

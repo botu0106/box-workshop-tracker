@@ -20,6 +20,8 @@
         <button class="btn btn-outline-danger" name="action" value="block">Bloklash</button>
       {% else %}
         <button class="btn btn-success" name="action" value="approve">Tasdiqlash</button>
+        <button class="btn btn-outline-danger" name="action" value="reject"
+                onclick="return confirm('{{ u.username }} oʻchirilsinmi?');">Rad etish</button>
       {% endif %}
       {% if u.role == 'owner' %}
         <button class="btn btn-outline-secondary" name="action" value="make_manager">Boshqaruvchi qilish</button>

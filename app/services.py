@@ -29,12 +29,12 @@ def create_order(data, source):
                 f"""
                 INSERT INTO orders (
                     order_code, box_type_id, quantity, received_at, promised_date,
-                    material_in_stock, material_received_at, finishing,
+                    material_in_stock, material_received_at, finishing, glued,
                     open_orders_at_receipt, entered_by, source
                 )
                 VALUES (
                     %(order_code)s, %(box_type_id)s, %(quantity)s, %(received_at)s, %(promised_date)s,
-                    %(material_in_stock)s, %(material_received_at)s, %(finishing)s,
+                    %(material_in_stock)s, %(material_received_at)s, %(finishing)s, %(glued)s,
                     {OPEN_ORDERS_AT}, %(entered_by)s, %(source)s
                 )
                 RETURNING order_id;
@@ -65,6 +65,7 @@ def update_order(order_id, data):
                     material_in_stock    = %(material_in_stock)s,
                     material_received_at = %(material_received_at)s,
                     finishing            = %(finishing)s,
+                    glued                = %(glued)s,
                     open_orders_at_receipt = {OPEN_ORDERS_AT},
                     updated_by           = %(entered_by)s,
                     updated_at           = now()

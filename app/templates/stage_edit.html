@@ -37,11 +37,8 @@
 
   <div class="col-12 col-md-6">
     <label class="form-label">Operatorlar soni</label>
-    <select name="operators" class="form-select">
-      <option value="">—</option>
-      <option value="1" {% if form.get('operators') == '1' %}selected{% endif %}>1</option>
-      <option value="2" {% if form.get('operators') == '2' %}selected{% endif %}>2</option>
-    </select>
+    <input name="operators" type="text" inputmode="numeric" pattern="[0-9]*" class="form-control"
+           placeholder="1 – 20" value="{{ form.get('operators', '') }}">
     {{ err('operators') }}
   </div>
 

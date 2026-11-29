@@ -32,15 +32,16 @@
 
     <fieldset>
       <legend class="form-label fw-semibold fs-6">Nechta kishi ishladi?</legend>
-      <div class="row g-2">
-        {% for value in ['1', '2'] %}
-        <div class="col-6">
-          <input type="radio" class="btn-check" name="operators" id="op-{{ value }}" value="{{ value }}"
-                 {% if form.get('operators') == value %}checked{% endif %}>
-          <label class="btn btn-outline-primary btn-tap w-100" for="op-{{ value }}">{{ value }} kishi</label>
+      <div class="row g-2 mb-2">
+        {% for value in [1, 2, 3, 4] %}
+        <div class="col-3">
+          <button type="button" class="btn btn-outline-primary btn-tap w-100 op-preset" data-ops="{{ value }}">{{ value }}</button>
         </div>
         {% endfor %}
       </div>
+      <input id="operators" name="operators" type="text" inputmode="numeric" pattern="[0-9]*"
+             class="form-control form-control-lg" placeholder="yoki sonini yozing"
+             value="{{ form.get('operators', '') }}" aria-label="Operatorlar soni">
       {{ err('operators') }}
     </fieldset>
 
@@ -70,5 +71,21 @@
   }
   document.getElementById("defect-minus").addEventListener("click", function () { changeDefects(-1); });
   document.getElementById("defect-plus").addEventListener("click", function () { changeDefects(1); });
+
+  // Quick buttons for the number of operators; any other number can be typed
+  const operatorsInput = document.getElementById("operators");
+  function markOperators() {
+    document.querySelectorAll(".op-preset").forEach(function (btn) {
+      btn.classList.toggle("active", btn.dataset.ops === operatorsInput.value.trim());
+    });
+  }
+  document.querySelectorAll(".op-preset").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      operatorsInput.value = btn.dataset.ops;
+      markOperators();
+    });
+  });
+  operatorsInput.addEventListener("input", markOperators);
+  markOperators();
 </script>
 {% endblock %}

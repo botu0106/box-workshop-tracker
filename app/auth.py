@@ -176,12 +176,28 @@ def list_users():
 @bp.route("/users/<int:user_id>", methods=["POST"])
 @owner_required
 def update_user(user_id):
-    """Approve or block an account, or change its role. The owner cannot lock themselves out."""
+    """Approve, reject (delete) or block an account, or change its role.
+
+    The owner cannot lock themselves out.
+    """
     if user_id == g.user["user_id"]:
         flash("Oʻz hisobingizni bu yerda oʻzgartira olmaysiz.", "warning")
         return redirect(url_for("auth.list_users"))
 
     action = request.form.get("action")
+    if action == "reject":
+        # Only accounts that are not active can be removed; records keep the username as text
+        conn = get_db()
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM users WHERE user_id = %s AND NOT active RETURNING username;", (user_id,))
+            removed = cur.fetchone()
+        conn.commit()
+        if removed is None:
+            flash("Faol foydalanuvchini oʻchirib boʻlmaydi. Avval bloklang.", "warning")
+        else:
+            flash(f"{removed['username']} soʻrovi rad etildi va oʻchirildi.", "success")
+        return redirect(url_for("auth.list_users"))
+
     changes = {
         "approve": "active = TRUE",
         "block": "active = FALSE",

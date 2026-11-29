@@ -10,6 +10,7 @@
   <div class="text-secondary">
     {{ order.box_type }} · {{ order.quantity }} dona
     {% if order.box_code in ['OFFSET', 'MICRO'] %} · {{ finishing_label }}{% endif %}
+    {% if not order.glued %} · yelimsiz (qulfli){% endif %}
     · xomashyo {{ 'bor' if order.material_in_stock else 'yoʻq' }}
   </div>
 </div>

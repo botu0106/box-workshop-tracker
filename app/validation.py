@@ -43,6 +43,9 @@ def _parse_optional_count(form, field, label, errors):
     return value
 
 
+MAX_OPERATORS = 20
+
+
 def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(), now=None):
     """Check order form input. Returns (clean_data, errors).
 
@@ -98,6 +101,12 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
     elif box_type_id not in finishing_box_type_ids:
         finishing = "none"  # plain and stencil boxes have no lamination or lacquer
     data["finishing"] = finishing
+
+    # Boxes that lock with tabs are not glued, so the gluing stage is skipped
+    glued = form.get("glued") or "yes"
+    if glued not in ("yes", "no"):
+        errors["glued"] = "Yelimlanadimi yoki yoʻqmi, belgilang."
+    data["glued"] = glued != "no"
 
     stock = form.get("material_in_stock")
     if stock not in ("yes", "no"):
@@ -172,8 +181,8 @@ def validate_stage_finish(form, started_at, quantity, now=None):
     operators = None
     if form.get("operators"):
         operators = _parse_int(form.get("operators"))
-        if operators not in (1, 2):
-            errors["operators"] = "Operatorlar soni 1 yoki 2 boʻlishi kerak."
+        if operators is None or not 1 <= operators <= MAX_OPERATORS:
+            errors["operators"] = f"Operatorlar soni 1 dan {MAX_OPERATORS} gacha boʻlishi kerak."
 
     raw = form.get("finished_at") or ""
     finished_at = now if raw == "" else _parse_datetime(raw)
@@ -247,8 +256,8 @@ def validate_stage_event(form, orders, valid_stage_ids, valid_machine_ids,
     operators = None
     if form.get("operators"):
         operators = _parse_int(form.get("operators"))
-        if operators not in (1, 2):
-            errors["operators"] = "Operatorlar soni 1 yoki 2 boʻlishi kerak."
+        if operators is None or not 1 <= operators <= MAX_OPERATORS:
+            errors["operators"] = f"Operatorlar soni 1 dan {MAX_OPERATORS} gacha boʻlishi kerak."
     data["operators"] = operators
 
     completed = _parse_optional_count(form, "boxes_completed", "Tayyor qutilar soni", errors)

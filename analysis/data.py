@@ -16,7 +16,7 @@ TABLE_QUERIES = {
         SELECT o.order_id, o.order_code, b.code AS box_code, b.name AS box_type,
                o.quantity, o.received_at, o.promised_date, o.material_in_stock,
                o.material_received_at,
-               o.finishing, o.open_orders_at_receipt, o.completed_at, o.created_at
+               o.finishing, o.glued, o.open_orders_at_receipt, o.completed_at, o.created_at
         FROM orders o JOIN box_types b USING (box_type_id)
     """,
     "stages": """

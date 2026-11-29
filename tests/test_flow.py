@@ -201,3 +201,59 @@ def test_arrival_time_is_ignored_when_material_was_in_stock(client, db_cursor):
     })
     db_cursor.execute("SELECT material_received_at FROM orders WHERE order_id = %s;", (order["order_id"],))
     assert db_cursor.fetchone()["material_received_at"] is None
+
+
+GLUED_ROUTE = ["CORRUGATE", "MOUNT", "PRESS", "DIECUT", "GLUING"]
+
+
+def test_unglued_order_skips_gluing_and_completes_after_diecut(client, db_cursor):
+    db_cursor.execute("SELECT box_type_id FROM box_types WHERE code = 'PLAIN';")
+    client.post("/orders/new", data={
+        "order_code": "LOCK-1", "box_type_id": str(db_cursor.fetchone()["box_type_id"]),
+        "quantity": "1000", "received_at": "2026-10-20T09:00",
+        "material_in_stock": "yes", "glued": "no",
+    })
+    db_cursor.execute("SELECT * FROM orders WHERE order_code = 'LOCK-1';")
+    order = db_cursor.fetchone()
+    assert order["glued"] is False
+
+    page = client.get(f"/orders/{order['order_id']}").get_data(as_text=True)
+    assert "Yelimlash" not in page and "yelimsiz" in page
+
+    for hour, code in enumerate(GLUED_ROUTE[:-1], start=9):
+        stage_id = _stage_id(db_cursor, code)
+        _start(client, order["order_id"], stage_id, started_at=f"2026-10-21T{hour:02d}:00")
+        _finish(client, order["order_id"], stage_id, finished_at=f"2026-10-21T{hour:02d}:45")
+    db_cursor.execute("SELECT completed_at FROM orders WHERE order_id = %s;", (order["order_id"],))
+    assert db_cursor.fetchone()["completed_at"] is not None
+
+
+def test_turning_gluing_off_later_completes_a_finished_order(client, db_cursor):
+    order = _create_order(client, db_cursor, code="LOCK-2")
+    for hour, code in enumerate(GLUED_ROUTE[:-1], start=9):
+        stage_id = _stage_id(db_cursor, code)
+        _start(client, order["order_id"], stage_id, started_at=f"2026-10-21T{hour:02d}:00")
+        _finish(client, order["order_id"], stage_id, finished_at=f"2026-10-21T{hour:02d}:45")
+    db_cursor.execute("SELECT completed_at FROM orders WHERE order_id = %s;", (order["order_id"],))
+    assert db_cursor.fetchone()["completed_at"] is None   # gluing still missing
+    db_cursor.connection.commit()
+
+    client.post(f"/orders/{order['order_id']}/edit", data={
+        "order_code": "LOCK-2", "box_type_id": str(order["box_type_id"]), "quantity": "1000",
+        "received_at": "2026-10-20T09:00", "material_in_stock": "yes", "glued": "no",
+    })
+    db_cursor.execute("SELECT glued, completed_at FROM orders WHERE order_id = %s;", (order["order_id"],))
+    row = db_cursor.fetchone()
+    assert row["glued"] is False
+    assert row["completed_at"] is not None
+
+
+def test_urgent_order_can_have_many_operators(client, db_cursor):
+    order = _create_order(client, db_cursor, code="RUSH")
+    stage_id = _stage_id(db_cursor, "CORRUGATE")
+    _start(client, order["order_id"], stage_id)
+    page = _finish(client, order["order_id"], stage_id, operators="21").get_data(as_text=True)
+    assert "1 dan 20 gacha" in page
+    _finish(client, order["order_id"], stage_id, operators="6")
+    db_cursor.execute("SELECT operators FROM stage_events WHERE order_id = %s;", (order["order_id"],))
+    assert db_cursor.fetchone()["operators"] == 6

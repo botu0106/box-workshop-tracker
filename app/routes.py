@@ -57,7 +57,8 @@ def get_order(order_id):
 def get_route(order):
     """The order's stages in workshop order, each with its recorded event (if any).
 
-    Lamination and lacquering appear only when the client chose them.
+    Lamination and lacquering appear only when the client chose them;
+    gluing is skipped for boxes that lock with tabs.
     """
     cur = get_db().cursor()
     cur.execute(
@@ -76,7 +77,24 @@ def get_route(order):
         (order["order_id"], order["box_type_id"]),
     )
     skipped = {code for choice, code in FINISHING_STAGES.items() if choice != order["finishing"]}
+    if not order["glued"]:
+        skipped.add("GLUING")
     return [stage for stage in cur.fetchall() if stage["code"] not in skipped]
+
+
+def glue_locked(order):
+    """Gluing can be switched on or off until the order is completed or gluing is recorded."""
+    if order["completed_at"]:
+        return True
+    cur = get_db().cursor()
+    cur.execute(
+        """
+        SELECT 1 FROM stage_events se JOIN stages s ON s.stage_id = se.stage_id
+        WHERE se.order_id = %s AND s.code = 'GLUING';
+        """,
+        (order["order_id"],),
+    )
+    return cur.fetchone() is not None
 
 
 def find_stage(route, stage_id):
@@ -241,6 +259,7 @@ def edit_order(order_id):
     recorded = cur.fetchone()
     # The route depends on box type and finishing, so they are fixed once a stage is recorded
     route_locked = recorded["n"] > 0
+    glue_fixed = glue_locked(order)
     errors = {}
 
     if request.method == "POST":
@@ -248,6 +267,8 @@ def edit_order(order_id):
         if route_locked:
             form["box_type_id"] = str(order["box_type_id"])
             form["finishing"] = order["finishing"]
+        if glue_fixed:
+            form["glued"] = "yes" if order["glued"] else "no"
         data, errors = validate_order(form, {b["box_type_id"] for b in box_types}, finishing_ids)
 
         if not errors and recorded["max_boxes"] and data["quantity"] < recorded["max_boxes"]:
@@ -261,6 +282,10 @@ def edit_order(order_id):
             try:
                 services.update_order(order_id, data)
                 flash("Buyurtma yangilandi.", "success")
+                # Turning gluing off may leave nothing more to do
+                updated = get_order(order_id)
+                if services.complete_if_all_finished(updated, get_route(updated), g.user["username"]):
+                    flash(f"№ {updated['order_code']} buyurtma tayyor!", "success")
                 return redirect(url_for("main.order_detail", order_id=order_id))
             except psycopg2.errors.UniqueViolation:
                 errors["order_code"] = "Bunday raqamli buyurtma allaqachon mavjud."
@@ -276,12 +301,13 @@ def edit_order(order_id):
             "material_in_stock": "yes" if order["material_in_stock"] else "no",
             "material_received_at": to_input_datetime(order["material_received_at"]),
             "finishing": order["finishing"],
+            "glued": "yes" if order["glued"] else "no",
         }
 
     return render_template(
         "order_form.html",
         box_types=box_types, finishing_codes=sorted(FINISHING_BOX_TYPES),
-        errors=errors, form=form, editing=order, route_locked=route_locked,
+        errors=errors, form=form, editing=order, route_locked=route_locked, glue_locked=glue_fixed,
     )
 
 

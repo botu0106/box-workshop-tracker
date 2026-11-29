@@ -74,6 +74,8 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS finishing TEXT NOT NULL DEFAULT 'non
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS material_received_at TIMESTAMPTZ;
+-- Some boxes lock with tabs instead of glue: those orders skip the gluing stage
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS glued BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Production stage events
 CREATE TABLE IF NOT EXISTS stage_events (
@@ -83,7 +85,7 @@ CREATE TABLE IF NOT EXISTS stage_events (
     machine_id      INT REFERENCES machines(machine_id),
     started_at      TIMESTAMPTZ NOT NULL,
     finished_at     TIMESTAMPTZ,
-    operators       SMALLINT CHECK (operators IN (1, 2)),
+    operators       SMALLINT CHECK (operators BETWEEN 1 AND 20),
     boxes_completed INT CHECK (boxes_completed >= 0),
     boxes_defective INT CHECK (boxes_defective >= 0),
     entry_mode      TEXT NOT NULL DEFAULT 'realtime'
@@ -104,3 +106,8 @@ CREATE INDEX IF NOT EXISTS idx_stage_events_started ON stage_events(started_at);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_code_ci ON orders (UPPER(order_code));
 -- Each stage is recorded at most once per order
 CREATE UNIQUE INDEX IF NOT EXISTS uq_stage_per_order ON stage_events(order_id, stage_id);
+
+-- Urgent orders can have more than two operators (manager's request, Nov 2026)
+ALTER TABLE stage_events DROP CONSTRAINT IF EXISTS stage_events_operators_check;
+ALTER TABLE stage_events ADD CONSTRAINT stage_events_operators_check
+    CHECK (operators BETWEEN 1 AND 20);

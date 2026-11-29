@@ -56,6 +56,7 @@ X-CSRF-Token: <token>
   "material_in_stock": false,
   "material_received_at": null,     // optional, only when material was not in stock
   "finishing": "laminate",          // none | laminate | lacquer (OFFSET and MICRO only)
+  "glued": true,                    // optional, default true; false = box locks with tabs, no gluing stage
   "promised_date": "2026-12-01"     // optional
 }
 
@@ -78,7 +79,9 @@ PUT /api/v1/orders/<id>
 ```
 
 Same body as create. Once any stage has been recorded, `box_type` and `finishing` cannot
-change (the route depends on them); the stored values are kept. `200 {order with stages}`.
+change (the route depends on them); the stored values are kept. `glued` can still be
+changed until the gluing stage is recorded or the order is completed; switching it off when
+every other stage is finished completes the order. `200 {order with stages}`.
 
 ### Delete an order (owner only)
 
@@ -105,7 +108,7 @@ A stage can be started only once per order (`409` otherwise).
 
 ```
 POST /api/v1/orders/<id>/stages/<stage_id>/finish
-{"boxes_completed": 1500, "boxes_defective": 12, "operators": 2,
+{"boxes_completed": 1500, "boxes_defective": 12, "operators": 2,   // operators: 1-20, optional
  "finished_at": "2026-11-25T12:30"}     // finished_at optional, default: now
 
 200 {order with stages}
@@ -123,6 +126,7 @@ finished, the order is completed automatically (`status: "completed"`).
   "box_type": "OFFSET",
   "quantity": 1500,
   "finishing": "laminate",
+  "glued": true,
   "material_in_stock": false,
   "material_received_at": "2026-11-26T11:00",
   "received_at": "2026-11-25T09:30",

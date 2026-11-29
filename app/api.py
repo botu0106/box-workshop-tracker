@@ -12,7 +12,7 @@ from .auth import login_required, owner_required
 from .db import get_db
 from .routes import (
     FINISHING_BOX_TYPES, LATE_ENTRY, entry_mode_for, find_stage, get_box_types, get_order,
-    get_route, single_machine_for,
+    get_route, glue_locked, single_machine_for,
 )
 from .security import csrf_token
 from .validation import (
@@ -33,6 +33,7 @@ def order_json(order, route=None):
         "box_type": order["box_code"],
         "quantity": order["quantity"],
         "finishing": order["finishing"],
+        "glued": order["glued"],
         "material_in_stock": order["material_in_stock"],
         "material_received_at": _iso(order["material_received_at"]),
         "received_at": _iso(order["received_at"]),
@@ -141,6 +142,8 @@ def update_order_json(order_id):
         # The route depends on these, so they are fixed once a stage is recorded
         form["box_type"] = order["box_code"]
         form["finishing"] = order["finishing"]
+    if glue_locked(order):
+        form["glued"] = "yes" if order["glued"] else "no"
     data, errors = _validate_order_body(form)
     if errors:
         return jsonify(errors=errors), 422
@@ -149,6 +152,8 @@ def update_order_json(order_id):
     except psycopg2.errors.UniqueViolation:
         return jsonify(errors={"order_code": "An order with this code already exists."}), 409
     order = get_order(order_id)
+    if services.complete_if_all_finished(order, get_route(order), g.user["username"]):
+        order = get_order(order_id)
     return jsonify(order_json(order, get_route(order)))
 
 

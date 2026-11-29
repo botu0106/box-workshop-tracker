@@ -98,3 +98,22 @@ def test_security_headers_are_sent(anon_client):
 
 def test_unknown_page_returns_404(client):
     assert client.get("/no-such-page").status_code == 404
+
+
+def test_owner_can_reject_a_pending_user_but_not_an_active_one(owner_client, anon_client, client, db_cursor):
+    anon_client.post("/register", data={
+        "username": "stranger", "password": "long-password", "password_confirm": "long-password",
+    })
+    db_cursor.execute("SELECT user_id FROM users WHERE username = 'stranger';")
+    pending_id = db_cursor.fetchone()["user_id"]
+    db_cursor.execute("SELECT user_id FROM users WHERE username <> 'stranger' AND role = 'manager' AND active;")
+    active_id = db_cursor.fetchone()["user_id"]
+    db_cursor.connection.commit()
+
+    owner_client.post(f"/users/{pending_id}", data={"action": "reject"})
+    owner_client.post(f"/users/{active_id}", data={"action": "reject"})
+
+    db_cursor.execute("SELECT username FROM users WHERE user_id IN (%s, %s);", (pending_id, active_id))
+    remaining = [row["username"] for row in db_cursor.fetchall()]
+    assert "stranger" not in remaining   # pending request removed
+    assert len(remaining) == 1           # the active manager is kept

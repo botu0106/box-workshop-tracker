@@ -91,15 +91,19 @@ def defect_rate_by_box_type(orders):
 
 
 def duration_by_operators(stages):
-    """Within the same stage, is the duration different with 1 vs 2 operators?"""
+    """Within the same stage, is the duration different with one operator vs two or more?
+
+    Up to Nov 2026 only 1 or 2 could be recorded; urgent orders may now have more,
+    so the groups are "1" and "2+" to keep the original question comparable.
+    """
     data = stages[stages["duration_plausible"] & stages["operators"].notna()]
     results = []
     for stage, g in data.groupby("stage"):
         results.append(compare_two_groups(
             g.loc[g["operators"] == 1, "duration_hours"],
-            g.loc[g["operators"] == 2, "duration_hours"],
-            f"Stage duration (hours), 1 vs 2 operators: {stage}",
-            labels=("1 operator", "2 operators"),
+            g.loc[g["operators"] >= 2, "duration_hours"],
+            f"Stage duration (hours), 1 vs 2+ operators: {stage}",
+            labels=("1 operator", "2+ operators"),
         ))
     return results
 
