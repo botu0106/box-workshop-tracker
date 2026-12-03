@@ -60,9 +60,12 @@ def _frame(y_max, y_unit, days, start, whole=False):
 
 def _svg(parts, label):
     body = "".join(parts)
+    # On a phone the chart keeps a readable size and scrolls sideways instead of shrinking
     return Markup(
+        f'<div style="overflow-x: auto">'
         f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" width="100%" role="img" aria-label="{escape(label)}" '
-        f'style="font-family: inherit; max-width: 720px; display: block; margin: 0 auto">{body}</svg>'
+        f'style="font-family: inherit; min-width: 500px; max-width: 720px; display: block; margin: 0 auto">'
+        f'{body}</svg></div>'
     )
 
 

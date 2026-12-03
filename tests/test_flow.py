@@ -257,3 +257,26 @@ def test_urgent_order_can_have_many_operators(client, db_cursor):
     _finish(client, order["order_id"], stage_id, operators="6")
     db_cursor.execute("SELECT operators FROM stage_events WHERE order_id = %s;", (order["order_id"],))
     assert db_cursor.fetchone()["operators"] == 6
+
+
+def test_done_orders_page_lists_old_completed_orders_and_filters(client, db_cursor):
+    order = _create_order(client, db_cursor, code="OLD-7")
+    db_cursor.execute(
+        "UPDATE orders SET completed_at = received_at + INTERVAL '2 days' WHERE order_id = %s;",
+        (order["order_id"],),
+    )
+    db_cursor.connection.commit()
+
+    client.get("/orders")  # shows and clears the "saved" message
+    assert "OLD-7" not in client.get("/orders").get_data(as_text=True)   # older than 3 days
+    page = client.get("/orders/done").get_data(as_text=True)
+    assert "№ OLD-7" in page and "2.0 kunda" in page
+    assert "OLD-7" in client.get("/orders/done?q=old").get_data(as_text=True)
+    assert "OLD-7" not in client.get("/orders/done?q=nomatch").get_data(as_text=True)
+    assert "OLD-7" in client.get("/orders/done?month=2026-10").get_data(as_text=True)
+    assert client.get("/orders/done?page=abc&month=bad").status_code == 200
+
+
+def test_navigation_has_orders_button_on_every_page(client):
+    html = client.get("/dashboard").get_data(as_text=True)
+    assert ">Buyurtmalar</a>" in html and ">Tayyor</a>" in html

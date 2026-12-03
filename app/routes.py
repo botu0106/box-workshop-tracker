@@ -176,6 +176,54 @@ def list_orders():
     return render_template("orders.html", open_orders=open_orders, recent=recent)
 
 
+DONE_PAGE_SIZE = 30
+
+
+@bp.route("/orders/done")
+@login_required
+def done_orders():
+    """All completed orders, newest first, with search by number and a month filter."""
+    query = (request.args.get("q") or "").strip()
+    month = (request.args.get("month") or "").strip()
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except ValueError:
+        page = 1
+
+    conditions, params = ["o.completed_at IS NOT NULL"], []
+    if query:
+        conditions.append("o.order_code ILIKE %s")
+        params.append(f"%{query}%")
+    if len(month) == 7 and month[4] == "-" and month.replace("-", "").isdigit():
+        conditions.append("to_char(o.completed_at, 'YYYY-MM') = %s")
+        params.append(month)
+    else:
+        month = ""
+    where = " WHERE " + " AND ".join(conditions)
+
+    cur = get_db().cursor()
+    cur.execute("SELECT COUNT(*) AS n, COALESCE(SUM(o.quantity), 0) AS boxes FROM orders o" + where + ";", params)
+    totals = cur.fetchone()
+    cur.execute(
+        ORDER_SELECT + where + " ORDER BY o.completed_at DESC LIMIT %s OFFSET %s;",
+        params + [DONE_PAGE_SIZE, (page - 1) * DONE_PAGE_SIZE],
+    )
+    orders = cur.fetchall()
+    for order in orders:
+        order["lead_days"] = (order["completed_at"] - order["received_at"]).total_seconds() / 86400
+
+    cur.execute(
+        "SELECT DISTINCT to_char(completed_at, 'YYYY-MM') AS m FROM orders "
+        "WHERE completed_at IS NOT NULL ORDER BY m DESC;"
+    )
+    months = [row["m"] for row in cur.fetchall()]
+    pages = max(1, -(-totals["n"] // DONE_PAGE_SIZE))
+    return render_template(
+        "orders_done.html", orders=orders, totals=totals, months=months,
+        q=query, month=month, page=min(page, pages), pages=pages,
+    )
+
+
 @bp.route("/orders/new", methods=["GET", "POST"])
 @login_required
 def new_order():

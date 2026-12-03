@@ -15,12 +15,19 @@
     <div class="container">
       <a class="navbar-brand fw-bold" href="{{ url_for('main.list_orders') }}">Quti hisobi</a>
       {% if g.user %}
-      <div class="d-flex gap-2 align-items-center">
-        <a class="btn btn-outline-light btn-sm" href="{{ url_for('dashboard.show') }}">Hisobot</a>
+      {% set here = request.endpoint or '' %}
+      {% macro nav_link(endpoint, label, active) %}
+        <a class="btn btn-sm {{ 'btn-light' if active else 'btn-outline-light' }}"
+           {% if active %}aria-current="page"{% endif %} href="{{ url_for(endpoint) }}">{{ label }}</a>
+      {% endmacro %}
+      <div class="d-flex flex-wrap gap-2 align-items-center justify-content-end">
+        {{ nav_link('main.list_orders', 'Buyurtmalar', here.startswith('main.') and here != 'main.done_orders') }}
+        {{ nav_link('main.done_orders', 'Tayyor', here == 'main.done_orders') }}
+        {{ nav_link('dashboard.show', 'Hisobot', here.startswith('dashboard.')) }}
         {% if g.user.role == 'owner' %}
-          <a class="btn btn-outline-light btn-sm" href="{{ url_for('auth.list_users') }}">Foydalanuvchilar</a>
+          {{ nav_link('auth.list_users', 'Foydalanuvchilar', here == 'auth.list_users') }}
         {% endif %}
-        <span class="text-light small">{{ g.user.username }}</span>
+        <span class="text-light small d-none d-sm-inline">{{ g.user.username }}</span>
         <form method="post" action="{{ url_for('auth.logout') }}" class="d-inline">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-outline-warning btn-sm">Chiqish</button>

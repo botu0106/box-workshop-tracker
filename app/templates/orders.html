@@ -37,8 +37,11 @@
 <p class="text-secondary mb-4">Ishdagi buyurtmalar yoʻq.</p>
 {% endif %}
 
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="h6 text-secondary mb-0">Yaqinda tayyor boʻlgan (3 kun)</h2>
+  <a class="btn btn-outline-success btn-sm" href="{{ url_for('main.done_orders') }}">Hammasi →</a>
+</div>
 {% if recent %}
-<h2 class="h6 text-secondary mb-3">Yaqinda tayyor boʻlgan</h2>
 <div class="list-group mb-4">
   {% for o in recent %}
   <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3"
@@ -48,5 +51,7 @@
   </a>
   {% endfor %}
 </div>
+{% else %}
+<p class="text-secondary">Oxirgi 3 kunda tayyor boʻlgan buyurtma yoʻq.</p>
 {% endif %}
 {% endblock %}
