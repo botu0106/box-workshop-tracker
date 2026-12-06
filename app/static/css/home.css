@@ -1,0 +1,104 @@
+/* QutiFlow public home page. Design: torn corrugated cardboard on both sides,
+   light paper in the middle, line illustrations around the text. */
+
+:root { --edge-width: 28vw; }
+
+.home {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 48px calc(var(--edge-width) - 2vw);
+}
+
+/* Torn cardboard: the same picture on the left and, mirrored, on the right */
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--edge-width);
+  background: url("../img/cardboard-edge.webp") right center / cover no-repeat;
+  pointer-events: none;
+  z-index: 1; /* cardboard lies on top of the drawings */
+}
+.edge-left { left: 0; }
+.edge-right { right: 0; transform: scaleX(-1); }
+
+.art {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  max-width: 62vw;
+  transform: translateX(-50%);
+  object-fit: contain;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0; /* drawings are the bottom layer */
+}
+
+.content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 400px;
+}
+
+.brand { margin: 0; }
+
+.logo {
+  display: block;
+  width: 260px;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 28px;
+}
+
+.content p {
+  margin: 0 0 22px;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.content .lead {
+  font-weight: 600;
+  font-size: 1.15rem;
+}
+
+.btn-enter {
+  display: inline-block;
+  min-width: 160px;
+  padding: 10px 28px;
+  border-radius: 8px;
+  background: var(--orange);
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.15rem;
+  text-align: center;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.btn-enter:hover,
+.btn-enter:focus-visible { background: var(--orange-dark); }
+.btn-enter:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Separate drawings are used only on phones (see below) */
+.art-piece { display: none; }
+
+/* Phones and narrow tablets: no cardboard; the drawings move to the top and bottom edges */
+@media (max-width: 768px) {
+  .edge, .art { display: none; }
+  .home { padding: 150px 28px 170px; }
+  .art-piece { display: block; position: absolute; height: auto; pointer-events: none; user-select: none; }
+  .art-net      { top: 0;     left: 0;     width: 48vw; max-width: 260px; }
+  .art-chart    { top: 28px;  right: 18px; width: 26vw; max-width: 150px; }
+  .art-open-box { bottom: 0;  left: 0;     width: 31vw; max-width: 170px; }
+  .art-card     { bottom: 0;  left: 33vw;  width: 38vw; max-width: 210px; }
+  .art-box      { bottom: 26px; right: 10px; width: 22vw; max-width: 130px; }
+  .logo { width: 220px; }
+  .btn-enter { display: block; width: 100%; padding: 14px; }
+}

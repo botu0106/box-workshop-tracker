@@ -1,7 +1,10 @@
 """Small SVG charts drawn on the server.
 
 No JavaScript chart library is needed, so the page keeps its strict Content Security
-Policy. Each point carries a <title>, which the browser shows as a tooltip.
+Policy. Each bar or point carries a <title>, which the browser shows as a tooltip.
+Colours follow the site: orange for the main series, brown for the second one.
+Axis text and grid lines take their colours from the stylesheet, so they also work
+in the dark theme.
 """
 import math
 from datetime import timedelta
@@ -9,13 +12,13 @@ from datetime import timedelta
 import pandas as pd
 from markupsafe import Markup, escape
 
-WIDTH, HEIGHT = 560, 230
-LEFT, RIGHT, TOP, BOTTOM = 40, 10, 26, 30
-FONT = 14
-BLUE = "#257de0"
-ORANGE = "#f47230"
-GRID = "#e5e5e5"
-AXIS_TEXT = "#6c757d"
+from .i18n import t
+
+WIDTH, HEIGHT = 640, 240
+LEFT, RIGHT, TOP, BOTTOM = 44, 10, 26, 30
+FONT = 13
+ORANGE = "#f26b1d"
+BROWN = "#9a5b32"
 
 
 def _scale(value, low, high, out_low, out_high):
@@ -35,43 +38,53 @@ def _nice_max(value):
     return 10 * magnitude
 
 
-def _frame(y_max, y_unit, days, start, whole=False):
-    """Grid lines, y labels and date labels shared by all charts."""
+def _number(value):
+    return f"{value:,.0f}".replace(",", " ") if value >= 1000 else f"{value:g}"
+
+
+def _y_axis(y_max, unit, width, height, whole=False):
     parts = []
     ticks = 4
     if whole and y_max < ticks:
         ticks = int(y_max)  # counts: never show "1.5 orders"
     for i in range(ticks + 1):
         value = y_max * i / ticks
-        y = _scale(value, 0, y_max, HEIGHT - BOTTOM, TOP)
-        parts.append(f'<line x1="{LEFT}" x2="{WIDTH - RIGHT}" y1="{y:.1f}" y2="{y:.1f}" stroke="{GRID}"/>')
-        label = f"{value:g}"
-        parts.append(f'<text x="{LEFT - 6}" y="{y + 4:.1f}" text-anchor="end" font-size="{FONT}" '
-                     f'fill="{AXIS_TEXT}">{escape(label)}</text>')
-    parts.append(f'<text x="4" y="{FONT}" font-size="{FONT}" fill="{AXIS_TEXT}">{escape(y_unit)}</text>')
-    step = max(1, days // 4)
-    for d in range(0, days + 1, step):
-        x = _scale(d, 0, days, LEFT, WIDTH - RIGHT)
-        label = (start + timedelta(days=d)).strftime("%d.%m")
-        parts.append(f'<text x="{x:.1f}" y="{HEIGHT - 8}" text-anchor="middle" font-size="{FONT}" '
-                     f'fill="{AXIS_TEXT}">{label}</text>')
+        y = _scale(value, 0, y_max, height - BOTTOM, TOP)
+        parts.append(f'<line class="grid" x1="{LEFT}" x2="{width - RIGHT}" y1="{y:.1f}" y2="{y:.1f}" stroke="#e6ded2"/>')
+        parts.append(f'<text x="{LEFT - 6}" y="{y + 4:.1f}" text-anchor="end" font-size="{FONT}">'
+                     f'{escape(_number(value))}</text>')
+    parts.append(f'<text x="4" y="{FONT}" font-size="{FONT}">{escape(unit)}</text>')
     return parts
 
 
-def _svg(parts, label):
+def _date_labels(days, start, width, height, slots=None):
+    parts = []
+    step = max(1, days // 5)
+    for d in range(0, days + 1, step):
+        if slots:
+            x = LEFT + (d + 0.5) * (width - RIGHT - LEFT) / slots
+        else:
+            x = _scale(d, 0, days, LEFT, width - RIGHT)
+        label = (start + timedelta(days=d)).strftime("%d.%m")
+        anchor = "end" if x > width - RIGHT - 20 else "middle"
+        parts.append(f'<text x="{x:.1f}" y="{height - 8}" text-anchor="{anchor}" font-size="{FONT}">{label}</text>')
+    return parts
+
+
+def _svg(parts, label, width=WIDTH, height=HEIGHT, wide=False):
     body = "".join(parts)
-    # On a phone the chart keeps a readable size and scrolls sideways instead of shrinking
+    css = "ch wide" if wide else "ch"
+    # Wide charts keep a readable size on a phone and scroll sideways instead of shrinking
     return Markup(
-        f'<div style="overflow-x: auto">'
-        f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" width="100%" role="img" aria-label="{escape(label)}" '
-        f'style="font-family: inherit; min-width: 500px; max-width: 720px; display: block; margin: 0 auto">'
-        f'{body}</svg></div>'
+        f'<div class="scroll-x"><svg class="{css}" viewBox="0 0 {width} {height}" role="img" '
+        f'aria-label="{escape(label)}" style="font-family: inherit">{body}</svg></div>'
     )
 
 
 def daily_counts_chart(orders, now, days=30):
-    """Orders received and completed per day, as two lines."""
-    start = (now - timedelta(days=days)).date()
+    """Orders received and completed per day, as pairs of columns."""
+    width, height = 1000, 220
+    start = (now - timedelta(days=days - 1)).date()
     index = pd.date_range(start, now.date(), freq="D")
     received = orders["received_at"].dt.normalize().value_counts().reindex(index, fill_value=0)
     done = orders.loc[orders["completed"], "completed_at"].dt.normalize()
@@ -80,19 +93,20 @@ def daily_counts_chart(orders, now, days=30):
         return None
 
     y_max = _nice_max(max(received.max(), completed.max()))
-    parts = _frame(y_max, "buyurtma", days, start, whole=True)
-    slot = (WIDTH - RIGHT - LEFT) / (days + 1)
-    bar = max(slot / 2 - 1, 1)
+    parts = _y_axis(y_max, t("buyurtma"), width, height, whole=True)
+    slot = (width - RIGHT - LEFT) / len(index)
+    bar = max(min(slot * 0.36, 14), 1)
+    names = (t("qabul qilindi"), t("tayyor boʻldi"))
     for i, (day, got, done_count) in enumerate(zip(index, received, completed)):
-        x = LEFT + i * slot
-        for offset, value, color, name in ((0, got, BLUE, "qabul qilindi"),
-                                           (bar, done_count, ORANGE, "tayyor boʻldi")):
+        x = LEFT + i * slot + (slot - 2 * bar - 2) / 2
+        for offset, value, color, name in ((0, got, ORANGE, names[0]), (bar + 2, done_count, BROWN, names[1])):
             if value:
-                top = _scale(value, 0, y_max, HEIGHT - BOTTOM, TOP)
+                top = _scale(value, 0, y_max, height - BOTTOM, TOP)
                 parts.append(f'<rect x="{x + offset:.1f}" y="{top:.1f}" width="{bar:.1f}" '
-                             f'height="{HEIGHT - BOTTOM - top:.1f}" rx="1.5" fill="{color}">'
-                             f'<title>{day:%d.%m}: {value} ta {name}</title></rect>')
-    return _svg(parts, "Kunlik qabul qilingan va tayyor boʻlgan buyurtmalar")
+                             f'height="{height - BOTTOM - top:.1f}" rx="2" fill="{color}">'
+                             f'<title>{day:%d.%m}: {value} ta {escape(name)}</title></rect>')
+    parts += _date_labels(len(index) - 1, start, width, height, slots=len(index))
+    return _svg(parts, t("Kunlik qabul qilingan va tayyor boʻlgan buyurtmalar"), width, height, wide=True)
 
 
 def order_trend_chart(orders, now, value_column, unit, label, multiplier=1, days=30):
@@ -105,7 +119,7 @@ def order_trend_chart(orders, now, value_column, unit, label, multiplier=1, days
 
     values = data[value_column] * multiplier
     y_max = _nice_max(float(values.max()))
-    parts = _frame(y_max, unit, days, start)
+    parts = _y_axis(y_max, unit, WIDTH, HEIGHT) + _date_labels(days, start, WIDTH, HEIGHT)
 
     def x_of(ts):
         return _scale((ts - pd.Timestamp(start)).total_seconds() / 86400, 0, days, LEFT, WIDTH - RIGHT)
@@ -116,10 +130,10 @@ def order_trend_chart(orders, now, value_column, unit, label, multiplier=1, days
             f"{x_of(ts):.1f},{_scale(v, 0, y_max, HEIGHT - BOTTOM, TOP):.1f}"
             for ts, v in zip(data["completed_at"], rolling)
         )
-        parts.append(f'<polyline points="{path}" fill="none" stroke="{ORANGE}" stroke-width="2"/>')
+        parts.append(f'<polyline points="{path}" fill="none" stroke="{BROWN}" stroke-width="2.2" stroke-linejoin="round"/>')
     for ts, v, code in zip(data["completed_at"], values, data["order_code"]):
         x, y = x_of(ts), _scale(v, 0, y_max, HEIGHT - BOTTOM, TOP)
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{BLUE}" stroke="#fff" stroke-width="2">'
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{ORANGE}" stroke="#fff" stroke-width="1.5">'
                      f'<title>№ {escape(code)}, {ts:%d.%m}: {v:.1f} {escape(unit)}</title></circle>')
     return _svg(parts, label)
 
@@ -128,37 +142,32 @@ def weekly_boxes_chart(weekly):
     """Good boxes produced per week (Monday to Sunday), one column per week."""
     if weekly.empty or weekly["good"].sum() == 0:
         return None
+    height = 300
     y_max = _nice_max(float(weekly["good"].max()))
-    parts = []
-    for i in range(5):
-        value = y_max * i / 4
-        y = _scale(value, 0, y_max, HEIGHT - BOTTOM, TOP)
-        parts.append(f'<line x1="{LEFT + 12}" x2="{WIDTH - RIGHT}" y1="{y:.1f}" y2="{y:.1f}" stroke="{GRID}"/>')
-        parts.append(f'<text x="{LEFT + 6}" y="{y + 4:.1f}" text-anchor="end" font-size="{FONT}" '
-                     f'fill="{AXIS_TEXT}">{value:,.0f}</text>'.replace(",", " "))
-    parts.append(f'<text x="4" y="{FONT}" font-size="{FONT}" fill="{AXIS_TEXT}">dona</text>')
-    slot = (WIDTH - RIGHT - LEFT - 12) / len(weekly)
-    bar = slot * 0.6
+    parts = _y_axis(y_max, t("dona"), WIDTH, height)
+    slot = (WIDTH - RIGHT - LEFT) / len(weekly)
+    bar = slot * 0.62
     for i, row in enumerate(weekly.itertuples()):
-        x = LEFT + 12 + i * slot + (slot - bar) / 2
+        x = LEFT + i * slot + (slot - bar) / 2
         end = row.week + timedelta(days=6)
         if row.good:
-            top = _scale(row.good, 0, y_max, HEIGHT - BOTTOM, TOP)
+            top = _scale(row.good, 0, y_max, height - BOTTOM, TOP)
+            tip = t("{start}–{end}: {good} ta sifatli quti, {orders} ta buyurtma, brak {defective}",
+                    start=f"{row.week:%d.%m}", end=f"{end:%d.%m}", good=_number(row.good),
+                    orders=row.orders, defective=_number(row.defective))
             parts.append(f'<rect x="{x:.1f}" y="{top:.1f}" width="{bar:.1f}" '
-                         f'height="{HEIGHT - BOTTOM - top:.1f}" rx="3" fill="{BLUE}">'
-                         f'<title>{row.week:%d.%m}–{end:%d.%m}: {row.good:,} ta sifatli quti, '
-                         f'{row.orders} ta buyurtma, brak {row.defective:,}</title></rect>'.replace(",", " "))
+                         f'height="{height - BOTTOM - top:.1f}" rx="4" fill="{ORANGE}"><title>{escape(tip)}</title></rect>')
         if i % 2 == len(weekly) % 2 or len(weekly) <= 6:
-            parts.append(f'<text x="{x + bar / 2:.1f}" y="{HEIGHT - 8}" text-anchor="middle" '
-                         f'font-size="{FONT}" fill="{AXIS_TEXT}">{row.week:%d.%m}</text>')
-    return _svg(parts, "Haftalik ishlab chiqarilgan sifatli qutilar")
+            parts.append(f'<text x="{x + bar / 2:.1f}" y="{height - 8}" text-anchor="middle" '
+                         f'font-size="{FONT}">{row.week:%d.%m}</text>')
+    return _svg(parts, t("Haftalik ishlab chiqarilgan sifatli qutilar"), WIDTH, height)
 
 
-def make_all(orders, now):
+def make_all(orders, now, days=30):
     return {
-        "daily": daily_counts_chart(orders, now),
-        "lead": order_trend_chart(orders, now, "lead_days", "kun",
-                                  "Har bir tayyor buyurtmaning muddati"),
+        "daily": daily_counts_chart(orders, now, days),
+        "lead": order_trend_chart(orders, now, "lead_days", t("kun"),
+                                  t("Har bir tayyor buyurtmaning muddati"), days=days),
         "defects": order_trend_chart(orders, now, "defect_rate", "%",
-                                     "Har bir tayyor buyurtmadagi brak", multiplier=100),
+                                     t("Har bir tayyor buyurtmadagi brak"), multiplier=100, days=days),
     }

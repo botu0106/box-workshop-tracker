@@ -1,289 +1,193 @@
 {% extends "base.html" %}
-{% block title %}Hisobot{% endblock %}
+{% from "_ui.html" import page_header, chip %}
+{% block title %}{{ _('Hisobot') }}{% endblock %}
 
-{% macro bar_chart(rows, unit, empty_text) %}
+{% macro bars(rows, unit, empty_text, brown=False) -%}
   {% if rows %}
-  <ul class="list-unstyled d-grid gap-2 mb-0">
     {% for r in rows %}
-    <li>
-      <div class="d-flex justify-content-between small">
-        <span>{{ r.label }}</span>
-        <span class="fw-semibold">{{ r.value }} {{ unit }}{% if r.n is not none %} <span class="text-secondary fw-normal">(n={{ r.n }})</span>{% endif %}</span>
-      </div>
-      <div class="bar-track" role="img" aria-label="{{ r.label }}: {{ r.value }} {{ unit }}">
-        <div class="bar-fill" style="width: {{ r.width }}%"></div>
-      </div>
-    </li>
+    <div class="hb {% if brown %}brown{% endif %}" role="img" aria-label="{{ _(r.label) }}: {{ r.value }} {{ unit }}">
+      <span>{{ _(r.label) }}</span>
+      <b>{{ r.value|int if r.value == r.value|int else r.value }} {{ unit }}{% if r.n is not none %} <small>· n={{ r.n }}</small>{% endif %}</b>
+      <div class="track"><i style="width: {{ r.width }}%"></i></div>
+    </div>
     {% endfor %}
-  </ul>
+  {% else %}<p class="empty">{{ empty_text }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro trend(change, unit='', lower_is_better=False, text=None) -%}
+  {% if change is none %}<span class="trend flat">{{ _('oldingi davr bilan solishtirib boʻlmaydi') }}</span>
+  {% elif change == 0 %}<span class="trend flat">= {{ _('oldingi davrdagidek') }}</span>
   {% else %}
-  <p class="text-secondary small mb-0">{{ empty_text }}</p>
+    {% set good = (change < 0) if lower_is_better else (change > 0) %}
+    <span class="trend {{ 'good' if good else 'bad' }}">{{ '▲' if change > 0 else '▼' }} {{ text or ('%+g'|format(change) ~ unit) }}</span>
   {% endif %}
-{% endmacro %}
+{%- endmacro %}
 
 {% block content %}
-<style>
-  .bar-track { height: 10px; background: #e9ecef; border-radius: 5px; }
-  .bar-fill { height: 10px; background: #257de0; border-radius: 5px; min-width: 4px; }
-  .kpi-value { font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
-</style>
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h1 class="h4 mb-0">Hisobot</h1>
-  <a class="btn btn-outline-secondary" href="{{ url_for('dashboard.show') }}">Yangilash</a>
-</div>
-
 {% set k = summary.kpi %}
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg">
-    <div class="card h-100"><div class="card-body">
-      <div class="small text-secondary">Ishdagi buyurtmalar</div>
-      <div class="kpi-value">{{ k.open }}</div>
-    </div></div>
-  </div>
-  <div class="col-6 col-lg">
-    <div class="card h-100"><div class="card-body">
-      <div class="small text-secondary">7 kunda tayyor</div>
-      <div class="kpi-value">{{ k.completed_week }}</div>
-    </div></div>
-  </div>
-  <div class="col-6 col-lg">
-    <div class="card h-100"><div class="card-body">
-      <div class="small text-secondary">Odatiy muddat (mediana)</div>
-      <div class="kpi-value">{{ k.median_lead_days if k.median_lead_days is not none else '—' }}{% if k.median_lead_days is not none %} <span class="fs-6 fw-normal">kun</span>{% endif %}</div>
-    </div></div>
-  </div>
-  <div class="col-6 col-lg">
-    <div class="card h-100"><div class="card-body">
-      <div class="small text-secondary">Oʻrtacha brak</div>
-      <div class="kpi-value">{{ k.defect_pct if k.defect_pct is not none else '—' }}{% if k.defect_pct is not none %}<span class="fs-6 fw-normal">%</span>{% endif %}</div>
-    </div></div>
-  </div>
-  <div class="col-12 col-lg">
-    <div class="card h-100 {% if k.waiting_material %}border-warning{% endif %}"><div class="card-body">
-      <div class="small text-secondary">Xomashyo kutilmoqda</div>
-      <div class="kpi-value">{{ k.waiting_material }}</div>
-    </div></div>
-  </div>
-</div>
-
-<div class="card mb-4">
-  <div class="card-body">
-    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
-      <h2 class="h6 mb-0">Oxirgi 30 kun: qabul qilingan va tayyor boʻlgan buyurtmalar</h2>
-      <div class="small d-flex gap-3">
-        <span><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="#257de0"/></svg> qabul qilindi</span>
-        <span><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="#f47230"/></svg> tayyor boʻldi</span>
-      </div>
-    </div>
-    {% if trends.daily %}{{ trends.daily }}{% else %}<p class="text-secondary small mb-0 mt-2">Oxirgi 30 kunda buyurtmalar yoʻq.</p>{% endif %}
-  </div>
-</div>
-
-<div class="row g-4 mb-4">
-  <div class="col-12 col-lg-6">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6">Buyurtma muddati dinamikasi</h2>
-      <p class="small text-secondary mb-2">Har bir nuqta – bitta tayyor buyurtma; toʻq sariq chiziq – oxirgi 5 ta buyurtma medianasi.</p>
-      {% if trends.lead %}{{ trends.lead }}{% else %}<p class="text-secondary small mb-0">Oxirgi 30 kunda tayyor buyurtmalar yoʻq.</p>{% endif %}
-    </div></div>
-  </div>
-  <div class="col-12 col-lg-6">
-    <div class="card h-100"><div class="card-body">
-      <h2 class="h6">Brak dinamikasi</h2>
-      <p class="small text-secondary mb-2">Har bir tayyor buyurtmadagi brak foizi.</p>
-      {% if trends.defects %}{{ trends.defects }}{% else %}<p class="text-secondary small mb-0">Oxirgi 30 kunda tayyor buyurtmalar yoʻq.</p>{% endif %}
-    </div></div>
-  </div>
-</div>
-
 {% set p = production %}
-<div class="card mb-4">
-  <div class="card-body">
-    <h2 class="h6 mb-3">Ishlab chiqarish hajmi (sifatli qutilar)</h2>
-    <div class="row g-3 mb-3">
-      <div class="col-6 col-md-4">
-        <div class="small text-secondary">{{ p.this_month_label }}</div>
-        <div class="kpi-value">{{ "{:,}".format(p.this_month).replace(",", " ") }} <span class="fs-6 fw-normal">dona</span></div>
-      </div>
-      <div class="col-6 col-md-4">
-        <div class="small text-secondary">Oʻtgan oy (toʻliq)</div>
-        <div class="kpi-value">{{ "{:,}".format(p.last_month).replace(",", " ") }} <span class="fs-6 fw-normal">dona</span></div>
-      </div>
-      <div class="col-12 col-md-4">
-        <div class="small text-secondary">Oʻtgan oyning 1–{{ p.day }} kunlariga nisbatan</div>
-        <div class="kpi-value">
-          {% if p.change_pct is none %}–{% else %}{{ "%+d"|format(p.change_pct) }}<span class="fs-6 fw-normal">%</span>{% endif %}
-        </div>
-        <div class="small text-secondary">oʻtgan oy shu davrda: {{ "{:,}".format(p.same_days_last_month).replace(",", " ") }} dona</div>
-      </div>
-    </div>
-    <div class="small text-secondary mb-1">Oxirgi 12 hafta, har bir ustun – bir hafta (dushanbadan boshlab)</div>
-    {% if p.weekly_chart %}{{ p.weekly_chart }}{% else %}<p class="text-secondary small">Oxirgi 12 haftada tayyor buyurtmalar yoʻq.</p>{% endif %}
+{{ page_header(_('Hisobot'), _('Har safar yangi maʼlumot kiritilganda qayta hisoblanadi')) }}
+<nav class="period period-nav" aria-label="{{ _('Davr') }}">
+  {% for d in periods %}
+  <a class="{% if d == days %}on{% endif %}" href="{{ url_for('dashboard.show', period=d) }}" {% if d == days %}aria-current="page"{% endif %}>
+    {{ _('{n} kun', n=d) if d < 90 else _('3 oy') }}</a>
+  {% endfor %}
+</nav>
 
-    <div class="row g-4 mt-1">
-      <div class="col-12 col-lg-7">
-        <h3 class="h6 small text-secondary">Oylar boʻyicha</h3>
-        <div class="table-responsive">
-          <table class="table table-sm align-middle mb-0 text-nowrap small">
-            <thead><tr><th>Oy</th><th class="text-end">Buyurtma<span class="d-none d-sm-inline">lar</span></th><th class="text-end">Jami</th><th class="text-end">Brak</th><th class="text-end">Sifatli</th></tr></thead>
-            <tbody>
-            {% for m in p.monthly %}
-              <tr>
-                <td>{{ m.label }}</td>
-                <td class="text-end">{{ m.orders }}</td>
-                <td class="text-end">{{ "{:,}".format(m.quantity).replace(",", " ") }}</td>
-                <td class="text-end">{{ "{:,}".format(m.defective).replace(",", " ") }}</td>
-                <td class="text-end fw-semibold">{{ "{:,}".format(m.good).replace(",", " ") }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="col-12 col-lg-5">
-        <h3 class="h6 small text-secondary">{{ p.this_month_label }}: quti turlari boʻyicha</h3>
-        {% if p.by_type %}
-        <table class="table table-sm align-middle mb-0">
-          <thead><tr><th>Quti turi</th><th class="text-end">Buyurtma</th><th class="text-end">Sifatli</th></tr></thead>
-          <tbody>
-          {% for t in p.by_type %}
-            <tr><td>{{ t.label }}</td><td class="text-end">{{ t.orders }}</td><td class="text-end fw-semibold">{{ "{:,}".format(t.good).replace(",", " ") }}</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        {% else %}<p class="text-secondary small">Bu oyda hali tayyor buyurtmalar yoʻq.</p>{% endif %}
-      </div>
-    </div>
-    <p class="small text-secondary mt-3 mb-0">Qutilar buyurtma tayyor boʻlgan kunga yoziladi. Jami = buyurtma qilingan son, Sifatli = jami − brak.</p>
+<section class="kpis">
+  <div class="kpi">
+    <div class="label">{{ _('{month}: ishlab chiqarildi', month=p.this_month_label) }}</div>
+    <div class="value">{{ '{:,}'.format(p.this_month).replace(',', ' ') }} <small>{{ _('dona') }}</small></div>
+    {% if p.change_pct is none %}<span class="trend flat">{{ _('oʻtgan oy bilan solishtirib boʻlmaydi') }}</span>
+    {% else %}{{ trend(p.change_pct, '%', text=_('{n}% oʻtgan oyning shu kunlariga nisbatan', n='%+d'|format(p.change_pct))) }}{% endif %}
   </div>
-</div>
+  <div class="kpi">
+    <div class="label">{{ _('Tayyor buyurtmalar') }}</div>
+    <div class="value">{{ k.completed }}</div>
+    {{ trend(k.completed_change) }}
+  </div>
+  <div class="kpi">
+    <div class="label">{{ _('Oʻrtacha muddat (mediana)') }}</div>
+    <div class="value">{% if k.median_lead_days is not none %}{{ k.median_lead_days }} <small>{{ _('kun') }}</small>{% else %}—{% endif %}</div>
+    {{ trend(k.lead_change, ' ' ~ _('kun'), lower_is_better=True) }}
+  </div>
+  <div class="kpi">
+    <div class="label">{{ _('Brak') }}</div>
+    <div class="value">{% if k.defect_pct is not none %}{{ k.defect_pct }}<small>%</small>{% else %}—{% endif %}</div>
+    {{ trend(k.defect_change, '%', lower_is_better=True) }}
+  </div>
+</section>
 
-<div class="row g-4">
-  <div class="col-12 col-lg-5">
-    <div class="card mb-4">
-      <div class="card-body">
-        <h2 class="h6">Yangi buyurtma qancha vaqt oladi?</h2>
-        <form method="get" class="d-grid gap-3" id="estimate-form">
-          <div>
-            <label class="form-label small" for="box_code">Quti turi</label>
-            <select id="box_code" name="box_code" class="form-select" required>
-              <option value="">Tanlang...</option>
-              {% for b in box_types %}
-              <option value="{{ b.code }}" {% if form.box_code == b.code %}selected{% endif %}>{{ b.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div>
-            <label class="form-label small" for="quantity">Soni</label>
-            <input id="quantity" name="quantity" type="text" inputmode="numeric" pattern="[0-9]*"
-                   class="form-control" required value="{{ form.quantity }}">
-          </div>
-          <div id="finishing-field">
-            <label class="form-label small" for="finishing">Pardoz</label>
-            <select id="finishing" name="finishing" class="form-select">
-              <option value="none" {% if form.finishing == 'none' %}selected{% endif %}>Yoʻq</option>
-              <option value="laminate" {% if form.finishing == 'laminate' %}selected{% endif %}>Laminatsiya</option>
-              <option value="lacquer" {% if form.finishing == 'lacquer' %}selected{% endif %}>Lak</option>
-            </select>
-          </div>
-          <div>
-            <label class="form-label small" for="material">Xomashyo omborda bormi?</label>
-            <select id="material" name="material" class="form-select">
-              <option value="yes" {% if form.material != 'no' %}selected{% endif %}>Ha</option>
-              <option value="no" {% if form.material == 'no' %}selected{% endif %}>Yoʻq</option>
-            </select>
-          </div>
-          <button class="btn btn-primary">Hisoblash</button>
-        </form>
+<div class="grid-wide">
+  <section class="card">
+    <h2 class="card-title">{{ _('Ishlab chiqarish hajmi') }} <span class="muted" style="font-weight:500;font-size:.85rem">{{ _('haftalar boʻyicha, sifatli qutilar') }}</span></h2>
+    {% if p.weekly_chart %}{{ p.weekly_chart }}{% else %}<p class="empty">{{ _('Oxirgi 12 haftada tayyor buyurtmalar yoʻq.') }}</p>{% endif %}
+    <p class="note">{{ _('Qutilar buyurtma tayyor boʻlgan kunga yoziladi. Sifatli = buyurtma qilingan son − brak.') }}</p>
+  </section>
 
-        {% if asked and estimate is none %}
-          <div class="alert alert-warning mt-3 mb-0 small">Quti turi va sonini toʻgʻri kiriting.</div>
-        {% elif estimate %}
-          {% if estimate.status == 'no_data' %}
-            <div class="alert alert-secondary mt-3 mb-0 small">Hali tayyor boʻlgan buyurtmalar yoʻq, hisoblab boʻlmaydi.</div>
-          {% else %}
-            <div class="alert alert-info mt-3 mb-0">
-              <div class="fs-4 fw-bold">≈ {{ estimate.days }} kun</div>
-              {% if estimate.status == 'ok' %}
-                <div class="small">Model: {{ estimate.method }}. Sinovda oʻrtacha xato ±{{ estimate.test_mae }} kun
-                  ({{ estimate.completed_orders }} ta tayyor buyurtma asosida).</div>
-              {% else %}
-                <div class="small">Bu turdagi buyurtmalarning odatiy muddati. Model uchun kamida
-                  {{ estimate.needed_for_models }} ta tayyor buyurtma kerak (hozir {{ estimate.completed_orders }}).</div>
-              {% endif %}
-            </div>
-          {% endif %}
-        {% endif %}
+  <section class="card" id="estimate">
+    <h2 class="card-title">{{ _('Yangi buyurtma qancha vaqt oladi?') }}</h2>
+    <form method="get" action="{{ url_for('dashboard.show') }}#estimate">
+      <input type="hidden" name="period" value="{{ days }}">
+      <div class="fsec" style="margin-bottom:12px">
+        <label class="fl" for="box_code" style="font-size:.9rem">{{ _('Quti turi') }}</label>
+        <select id="box_code" name="box_code" class="inp" required>
+          <option value="">{{ _('Tanlang...') }}</option>
+          {% for b in box_types %}<option value="{{ b.code }}" {% if form.box_code == b.code %}selected{% endif %}>{{ _(b.name) }}</option>{% endfor %}
+        </select>
       </div>
-    </div>
-
-    <div class="card mb-4">
-      <div class="card-body">
-        <h2 class="h6">Muddati yaqin yoki oʻtgan</h2>
-        {% if summary.at_risk %}
-        <ul class="list-unstyled mb-0 d-grid gap-1">
-          {% for o in summary.at_risk %}
-          <li><a href="{{ url_for('main.order_detail', order_id=o.order_id) }}">№ {{ o.order_code }}</a>
-            — vaʼda: {{ o.promised_date.strftime('%d.%m') }}</li>
-          {% endfor %}
-        </ul>
+      <div class="fsec" style="margin-bottom:12px">
+        <label class="fl" for="est_quantity" style="font-size:.9rem">{{ _('Soni') }}</label>
+        <input id="est_quantity" name="quantity" type="text" inputmode="numeric" class="inp" required value="{{ form.quantity }}">
+      </div>
+      <div class="fsec" id="finishing-field" style="margin-bottom:12px">
+        <label class="fl" for="finishing" style="font-size:.9rem">{{ _('Pardoz') }}</label>
+        <select id="finishing" name="finishing" class="inp">
+          {% for value, label in [('none', _('Yoʻq')), ('laminate', _('Laminatsiya')), ('lacquer', _('Lak'))] %}
+          <option value="{{ value }}" {% if form.finishing == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <fieldset class="fsec" style="border:0;padding:0;margin:0 0 14px">
+        <legend class="fl" style="font-size:.9rem">{{ _('Xomashyo') }}</legend>
+        <div class="chips c2">
+          {{ chip('material', 'yes', _('Bor'), form.material != 'no') }}
+          {{ chip('material', 'no', _('Kutilmoqda'), form.material == 'no') }}
+        </div>
+      </fieldset>
+      <button class="b b-main b-wide">{{ _('Hisoblash') }}</button>
+    </form>
+    {% if asked and estimate is none %}
+      <div class="result">{{ _('Quti turi va sonini toʻgʻri kiriting.') }}</div>
+    {% elif estimate %}
+      {% if estimate.status == 'no_data' %}
+      <div class="result">{{ _('Hali tayyor boʻlgan buyurtmalar yoʻq, hisoblab boʻlmaydi.') }}</div>
+      {% else %}
+      <div class="result"><b>≈ {{ estimate.days }} {{ _('kun') }}</b>
+        <small>{{ _('Taxminan {date} kuni tayyor', date=estimate_date.strftime('%d.%m')) }}.
+        {% if estimate.status == 'ok' %}
+          {{ _('Model: {name}. Sinovda oʻrtacha xato ±{mae} kun ({n} ta tayyor buyurtma asosida).', name=estimate.method, mae=estimate.test_mae, n=estimate.completed_orders) }}
         {% else %}
-        <p class="text-secondary small mb-0">Bunday buyurtmalar yoʻq.</p>
-        {% endif %}
-      </div>
-    </div>
-
-    {% if summary.waiting %}
-    <div class="card mb-4 border-warning">
-      <div class="card-body">
-        <h2 class="h6">Xomashyo kutayotgan buyurtmalar</h2>
-        <ul class="list-unstyled mb-0 d-grid gap-1">
-          {% for o in summary.waiting %}
-          <li><a href="{{ url_for('main.order_detail', order_id=o.order_id) }}">№ {{ o.order_code }}</a>
-            — qabul: {{ o.received_at.strftime('%d.%m %H:%M') }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
+          {{ _('Bu turdagi buyurtmalarning odatiy muddati. Model uchun kamida {need} ta tayyor buyurtma kerak (hozir {n}).', need=estimate.needed_for_models, n=estimate.completed_orders) }}
+        {% endif %}</small></div>
+      {% endif %}
     {% endif %}
-  </div>
-
-  <div class="col-12 col-lg-7">
-    <div class="card mb-4"><div class="card-body">
-      <h2 class="h6">Bosqichlar oʻrtacha qancha davom etadi</h2>
-      {{ bar_chart(summary.stage_hours, 'soat', 'Hali tugagan bosqichlar yoʻq.') }}
-    </div></div>
-
-    <div class="card mb-4"><div class="card-body">
-      <h2 class="h6">Quti turi boʻyicha brak</h2>
-      {{ bar_chart(summary.defects, '%', 'Hali brak maʼlumoti yoʻq.') }}
-    </div></div>
-
-    <div class="card mb-4"><div class="card-body">
-      <h2 class="h6">Stanoklar bandligi, oxirgi 7 kun</h2>
-      {{ bar_chart(summary.busy, 'soat', 'Oxirgi 7 kunda stanok ishlari kiritilmagan.') }}
-    </div></div>
-
-    {% if summary.late_entry_pct is not none %}
-    <p class="small text-secondary">Bosqich yozuvlarining {{ summary.late_entry_pct|int }}% i keyinroq kiritilgan.</p>
-    {% endif %}
-  </div>
+  </section>
 </div>
+
+<section class="card">
+  <h2 class="card-title">{{ _('Qabul qilingan va tayyor boʻlgan buyurtmalar') }}</h2>
+  <div class="legend"><span><i style="background:#f26b1d"></i>{{ _('qabul qilindi') }}</span><span><i style="background:#9a5b32"></i>{{ _('tayyor boʻldi') }}</span></div>
+  {% if trends.daily %}{{ trends.daily }}{% else %}<p class="empty">{{ _('Bu davrda yangi yoki tayyor buyurtma yoʻq.') }}</p>{% endif %}
+</section>
+
+<div class="grid-2b">
+  <section class="card">
+    <h2 class="card-title">{{ _('Buyurtma muddati') }}</h2>
+    <div class="legend"><span><i class="round" style="background:#f26b1d"></i>{{ _('har bir buyurtma') }}</span><span><i class="line" style="background:#9a5b32"></i>{{ _('oxirgi 5 tasining medianasi') }}</span></div>
+    {% if trends.lead %}{{ trends.lead }}{% else %}<p class="empty">{{ _('Bu davrda tayyor buyurtmalar yoʻq.') }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2 class="card-title">{{ _('Brak foizi') }}</h2>
+    <div class="legend"><span><i class="round" style="background:#f26b1d"></i>{{ _('har bir buyurtma') }}</span><span><i class="line" style="background:#9a5b32"></i>{{ _('trend') }}</span></div>
+    {% if trends.defects %}{{ trends.defects }}{% else %}<p class="empty">{{ _('Bu davrda tayyor buyurtmalar yoʻq.') }}</p>{% endif %}
+  </section>
+</div>
+
+<div class="grid-3">
+  <section class="card">
+    <h2 class="card-title">{{ _('Bosqich davomiyligi') }}</h2>
+    {{ bars(summary.stage_hours, _('soat'), _('Hali tugagan bosqichlar yoʻq.')) }}
+    <p class="note">{{ _('Oʻrtacha, barcha tugagan bosqichlar boʻyicha') }}</p>
+  </section>
+  <section class="card">
+    <h2 class="card-title">{{ _('Brak bosqichlar boʻyicha') }}</h2>
+    {{ bars(summary.defects, _('ta'), _('Bu davrda brak qayd etilmagan.'), brown=True) }}
+    <p class="note">{{ _('Tanlangan davrda, dona') }}</p>
+  </section>
+  <section class="card">
+    <h2 class="card-title">{{ _('Stanoklar bandligi') }}</h2>
+    {{ bars(summary.busy, _('soat'), _('Bu davrda stanok ishlari kiritilmagan.')) }}
+    <p class="note">{{ _('Tanlangan davrda ishlagan soatlar') }}</p>
+  </section>
+</div>
+
+<section class="card">
+  <h2 class="card-title">{{ _('Oylar boʻyicha') }}</h2>
+  <div class="scroll-x">
+  <table class="t">
+    <thead><tr><th>{{ _('Oy') }}</th><th>{{ _('Buyurtma') }}</th><th>{{ _('Jami') }}</th><th>{{ _('Brak') }}</th><th>{{ _('Sifatli') }}</th></tr></thead>
+    <tbody>
+    {% for m in p.monthly %}
+      <tr><td>{{ m.label }}</td><td>{{ m.orders }}</td><td>{{ '{:,}'.format(m.quantity).replace(',', ' ') }}</td>
+        <td>{{ '{:,}'.format(m.defective).replace(',', ' ') }}</td><td class="s">{{ '{:,}'.format(m.good).replace(',', ' ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if p.by_type %}
+  <p class="note">{{ p.this_month_label }}:
+    {% for t in p.by_type %}{{ _(t.label) }} — {{ '{:,}'.format(t.good).replace(',', ' ') }} {{ _('dona') }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if summary.late_entry_pct is not none %}
+  <p class="note">{{ _('Bosqich yozuvlarining {n}% i keyinroq kiritilgan.', n=summary.late_entry_pct|int) }}</p>
+  {% endif %}
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script>
   // Finishing is only asked for colour and micro boxes
-  const finishingCodes = {{ finishing_codes|tojson }};
-  const boxSelect = document.getElementById("box_code");
-  const finishingField = document.getElementById("finishing-field");
-  function updateFinishing() {
-    const show = finishingCodes.includes(boxSelect.value);
-    finishingField.hidden = !show;
-    if (!show) document.getElementById("finishing").value = "none";
-  }
-  boxSelect.addEventListener("change", updateFinishing);
-  updateFinishing();
+  (function () {
+    const finishingCodes = {{ finishing_codes|tojson }};
+    const boxSelect = document.getElementById("box_code");
+    const field = document.getElementById("finishing-field");
+    function update() {
+      const show = finishingCodes.includes(boxSelect.value);
+      field.hidden = !show;
+      if (!show) document.getElementById("finishing").value = "none";
+    }
+    boxSelect.addEventListener("change", update);
+    update();
+  })();
 </script>
 {% endblock %}

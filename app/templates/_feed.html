@@ -1,0 +1,22 @@
+{# Recent actions; expects "feed" #}
+{% if feed %}
+<div class="rows feed">
+  {% for e in feed %}
+  <div class="row-flex">
+    <time datetime="{{ e.at.isoformat() }}">{{ e.at.strftime('%H:%M') if e.at.date() == now.date() else e.at.strftime('%d.%m') }}</time>
+    <span class="grow">
+      <a href="{{ url_for('main.order_detail', order_id=e.order_id) }}"><b>№ {{ e.order_code }}</b></a> —
+      {% if e.kind == 'order_created' %}{{ _('yangi buyurtma: {type}, {n} dona', type=_(e.box_type), n=e.quantity) }}
+      {% elif e.kind == 'stage_started' %}{{ _('{stage} boshlandi', stage=_(e.stage_name)) }}
+      {% elif e.kind == 'stage_finished' %}{{ _('{stage} tugadi', stage=_(e.stage_name)) }}{% if e.defective %} · {{ _('brak {n}', n=e.defective) }}{% endif %}
+      {% elif e.kind == 'material' %}{{ _('xomashyo keldi') }}
+      {% elif e.kind == 'completed' %}{{ _('tayyor boʻldi · {n} dona', n=e.quantity) }}
+      {% endif %}
+      {% if e.who %}<span class="muted"> · {{ e.who }}</span>{% endif %}
+    </span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="empty">{{ _('Hali hech narsa kiritilmagan.') }}</p>
+{% endif %}

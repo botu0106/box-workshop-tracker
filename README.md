@@ -1,4 +1,4 @@
-# Quti hisobi – Box Workshop Production Tracker
+# QutiFlow – Box Workshop Production Tracker
 
 A web application for a small corrugated box workshop. The workshop manager records
 orders and production stages from a phone; the owner manages users and sees the data.
@@ -55,11 +55,17 @@ Each module assesses different work, documented in its own folder.
 
 ## Features
 
-- Orders with box type, quantity, finishing, material availability and arrival time
+- Overview page: what every machine is doing now, orders due soon or waiting for material,
+  this week's output and recent activity
+- Orders with box type, quantity, finishing, gluing, material availability and arrival time;
+  the order form previews the stages and estimates the lead time while it is filled in
 - Route checklist per box type: one Start and one Finish button per stage; the machine is
   filled in automatically; each stage can be recorded once; the order completes itself
   after the last stage
-- Registration with owner approval; roles *owner* and *manager*
+- Registration with owner approval; roles *owner* and *manager*; profile with password change
+- Personal settings: light / dark / automatic theme, Uzbek or English interface,
+  collapsible side menu; works on phones (bottom tab bar) and computers
+- Report page with 7-day / 30-day / 3-month periods compared with the period before
 - Full CRUD on orders and stage records; deleting orders is owner-only
 - JSON REST API (`/api/v1`)
 - Analysis: hypothesis tests, a baseline and two lead-time models with chronological
@@ -67,7 +73,7 @@ Each module assesses different work, documented in its own folder.
 
 ## Technology
 
-Python 3.13 · Flask · PostgreSQL 16 · psycopg2 · Bootstrap 5 · pandas · SciPy ·
+Python 3.13 · Flask · PostgreSQL 16 · psycopg2 · own CSS (no front-end framework) · pandas · SciPy ·
 scikit-learn · matplotlib · pytest · Docker (local database) · Render (web service) ·
 Neon (cloud PostgreSQL)
 

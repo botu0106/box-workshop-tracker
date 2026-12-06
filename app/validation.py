@@ -1,6 +1,8 @@
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
+from .i18n import t
+
 MAX_QUANTITY = 10_000_000
 WORKSHOP_TZ = ZoneInfo("Asia/Tashkent")
 FINISHING_OPTIONS = ("none", "laminate", "lacquer")
@@ -38,7 +40,7 @@ def _parse_optional_count(form, field, label, errors):
         return None
     value = _parse_int(raw)
     if value is None or value < 0:
-        errors[field] = f"{label} 0 yoki undan katta butun son boʻlishi kerak."
+        errors[field] = t("{label} 0 yoki undan katta butun son boʻlishi kerak.", label=t(label))
         return None
     return value
 
@@ -57,31 +59,31 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
 
     code = (form.get("order_code") or "").strip().upper()
     if not code:
-        errors["order_code"] = "Buyurtma raqamini kiriting."
+        errors["order_code"] = t("Buyurtma raqamini kiriting.")
     elif len(code) > 30:
-        errors["order_code"] = "Buyurtma raqami 30 belgidan oshmasligi kerak."
+        errors["order_code"] = t("Buyurtma raqami 30 belgidan oshmasligi kerak.")
     data["order_code"] = code
 
     box_type_id = _parse_int(form.get("box_type_id"))
     if box_type_id not in valid_box_type_ids:
-        errors["box_type_id"] = "Quti turini tanlang."
+        errors["box_type_id"] = t("Quti turini tanlang.")
     data["box_type_id"] = box_type_id
 
     quantity = _parse_int(form.get("quantity"))
     if quantity is None or quantity <= 0:
-        errors["quantity"] = "Soni musbat butun son boʻlishi kerak."
+        errors["quantity"] = t("Soni musbat butun son boʻlishi kerak.")
     elif quantity > MAX_QUANTITY:
-        errors["quantity"] = f"Soni {MAX_QUANTITY:,} dan oshmasligi kerak."
+        errors["quantity"] = t("Soni {limit} dan oshmasligi kerak.", limit=f"{MAX_QUANTITY:,}")
     data["quantity"] = quantity
 
     received_raw = form.get("received_at") or ""
     received_at = _parse_datetime(received_raw)
     if received_raw == "":
-        errors["received_at"] = "Buyurtma qabul qilingan vaqtni kiriting."
+        errors["received_at"] = t("Buyurtma qabul qilingan vaqtni kiriting.")
     elif received_at is None:
-        errors["received_at"] = "Toʻgʻri sana va vaqtni kiriting."
+        errors["received_at"] = t("Toʻgʻri sana va vaqtni kiriting.")
     elif received_at > now + timedelta(minutes=5):
-        errors["received_at"] = "Qabul qilingan vaqt kelajakda boʻlishi mumkin emas."
+        errors["received_at"] = t("Qabul qilingan vaqt kelajakda boʻlishi mumkin emas.")
     data["received_at"] = received_at
 
     promised = None
@@ -90,14 +92,14 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
         try:
             promised = date.fromisoformat(promised_raw)
         except ValueError:
-            errors["promised_date"] = "Toʻgʻri sanani kiriting."
+            errors["promised_date"] = t("Toʻgʻri sanani kiriting.")
         if promised and received_at and promised < received_at.date():
-            errors["promised_date"] = "Vaʼda qilingan sana qabul qilingan sanadan oldin boʻlishi mumkin emas."
+            errors["promised_date"] = t("Vaʼda qilingan sana qabul qilingan sanadan oldin boʻlishi mumkin emas.")
     data["promised_date"] = promised
 
     finishing = form.get("finishing") or "none"
     if finishing not in FINISHING_OPTIONS:
-        errors["finishing"] = "Pardoz turini tanlang."
+        errors["finishing"] = t("Pardoz turini tanlang.")
     elif box_type_id not in finishing_box_type_ids:
         finishing = "none"  # plain and stencil boxes have no lamination or lacquer
     data["finishing"] = finishing
@@ -105,12 +107,12 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
     # Boxes that lock with tabs are not glued, so the gluing stage is skipped
     glued = form.get("glued") or "yes"
     if glued not in ("yes", "no"):
-        errors["glued"] = "Yelimlanadimi yoki yoʻqmi, belgilang."
+        errors["glued"] = t("Yelimlanadimi yoki yoʻqmi, belgilang.")
     data["glued"] = glued != "no"
 
     stock = form.get("material_in_stock")
     if stock not in ("yes", "no"):
-        errors["material_in_stock"] = "Xomashyo omborda bor-yoʻqligini belgilang."
+        errors["material_in_stock"] = t("Xomashyo omborda bor-yoʻqligini belgilang.")
     data["material_in_stock"] = stock == "yes"
 
     # Arrival of missing material: optional, only when it was not in stock
@@ -123,7 +125,7 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
 
     entered_by = (form.get("entered_by") or "").strip()
     if not entered_by:
-        errors["entered_by"] = "Kiritgan shaxs koʻrsatilmagan."
+        errors["entered_by"] = t("Kiritgan shaxs koʻrsatilmagan.")
     data["entered_by"] = entered_by
 
     return data, errors
@@ -134,11 +136,11 @@ def validate_material_arrival(form, received_at, now=None):
     now = now or local_now()
     arrived = _parse_datetime(form.get("material_received_at"))
     if arrived is None:
-        return None, "Xomashyo kelgan sana va vaqtni toʻgʻri kiriting."
+        return None, t("Xomashyo kelgan sana va vaqtni toʻgʻri kiriting.")
     if arrived > now + timedelta(minutes=5):
-        return None, "Xomashyo kelgan vaqt kelajakda boʻlishi mumkin emas."
+        return None, t("Xomashyo kelgan vaqt kelajakda boʻlishi mumkin emas.")
     if arrived < received_at:
-        return None, "Xomashyo buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas."
+        return None, t("Xomashyo buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas.")
     return arrived, None
 
 
@@ -150,11 +152,11 @@ def validate_stage_start(form, received_at, now=None):
         return now, None
     started_at = _parse_datetime(raw)
     if started_at is None:
-        return None, "Boshlanish sana va vaqtini toʻgʻri kiriting."
+        return None, t("Boshlanish sana va vaqtini toʻgʻri kiriting.")
     if started_at > now + timedelta(minutes=5):
-        return None, "Boshlanish vaqti kelajakda boʻlishi mumkin emas."
+        return None, t("Boshlanish vaqti kelajakda boʻlishi mumkin emas.")
     if started_at < received_at:
-        return None, "Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas."
+        return None, t("Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas.")
     return started_at, None
 
 
@@ -168,30 +170,30 @@ def validate_stage_finish(form, started_at, quantity, now=None):
 
     completed = _parse_int(form.get("boxes_completed"))
     if completed is None or completed < 0:
-        errors["boxes_completed"] = "Tayyor qutilar soni 0 yoki undan katta butun son boʻlishi kerak."
+        errors["boxes_completed"] = t("Tayyor qutilar soni 0 yoki undan katta butun son boʻlishi kerak.")
     elif completed > quantity:
-        errors["boxes_completed"] = f"Tayyor qutilar buyurtmadagi sondan ({quantity}) koʻp boʻlishi mumkin emas."
+        errors["boxes_completed"] = t("Tayyor qutilar buyurtmadagi sondan ({quantity}) koʻp boʻlishi mumkin emas.", quantity=quantity)
 
     defective = _parse_int(form.get("boxes_defective") or "0")
     if defective is None or defective < 0:
-        errors["boxes_defective"] = "Brak qutilar soni 0 yoki undan katta butun son boʻlishi kerak."
+        errors["boxes_defective"] = t("Brak qutilar soni 0 yoki undan katta butun son boʻlishi kerak.")
     elif completed is not None and "boxes_completed" not in errors and defective > completed:
-        errors["boxes_defective"] = "Brak qutilar soni tayyor qutilardan koʻp boʻlishi mumkin emas."
+        errors["boxes_defective"] = t("Brak qutilar soni tayyor qutilardan koʻp boʻlishi mumkin emas.")
 
     operators = None
     if form.get("operators"):
         operators = _parse_int(form.get("operators"))
         if operators is None or not 1 <= operators <= MAX_OPERATORS:
-            errors["operators"] = f"Operatorlar soni 1 dan {MAX_OPERATORS} gacha boʻlishi kerak."
+            errors["operators"] = t("Operatorlar soni 1 dan {limit} gacha boʻlishi kerak.", limit=MAX_OPERATORS)
 
     raw = form.get("finished_at") or ""
     finished_at = now if raw == "" else _parse_datetime(raw)
     if finished_at is None:
-        errors["finished_at"] = "Tugash sana va vaqtini toʻgʻri kiriting."
+        errors["finished_at"] = t("Tugash sana va vaqtini toʻgʻri kiriting.")
     elif finished_at > now + timedelta(minutes=5):
-        errors["finished_at"] = "Tugash vaqti kelajakda boʻlishi mumkin emas."
+        errors["finished_at"] = t("Tugash vaqti kelajakda boʻlishi mumkin emas.")
     elif finished_at <= started_at:
-        errors["finished_at"] = "Tugash vaqti boshlanish vaqtidan keyin boʻlishi kerak."
+        errors["finished_at"] = t("Tugash vaqti boshlanish vaqtidan keyin boʻlishi kerak.")
 
     data = {
         "boxes_completed": completed,
@@ -216,67 +218,67 @@ def validate_stage_event(form, orders, valid_stage_ids, valid_machine_ids,
 
     order_id = _parse_int(form.get("order_id"))
     if order_id not in orders:
-        errors["order_id"] = "Ochiq buyurtmani tanlang."
+        errors["order_id"] = t("Ochiq buyurtmani tanlang.")
     data["order_id"] = order_id
 
     stage_id = _parse_int(form.get("stage_id"))
     if stage_id not in valid_stage_ids:
-        errors["stage_id"] = "Bosqichni tanlang."
+        errors["stage_id"] = t("Bosqichni tanlang.")
     data["stage_id"] = stage_id
 
     machine_id = None
     if form.get("machine_id"):
         machine_id = _parse_int(form.get("machine_id"))
         if machine_id not in valid_machine_ids:
-            errors["machine_id"] = "Stanokni tanlang."
+            errors["machine_id"] = t("Stanokni tanlang.")
         elif allowed_pairs is not None and (stage_id, machine_id) not in allowed_pairs:
-            errors["machine_id"] = "Bu stanok tanlangan bosqich uchun ishlatilmaydi."
+            errors["machine_id"] = t("Bu stanok tanlangan bosqich uchun ishlatilmaydi.")
     data["machine_id"] = machine_id
 
     started_at = _parse_datetime(form.get("started_at"))
     if started_at is None:
-        errors["started_at"] = "Boshlanish sana va vaqtini toʻgʻri kiriting."
+        errors["started_at"] = t("Boshlanish sana va vaqtini toʻgʻri kiriting.")
     elif started_at > now + timedelta(minutes=5):
-        errors["started_at"] = "Boshlanish vaqti kelajakda boʻlishi mumkin emas."
+        errors["started_at"] = t("Boshlanish vaqti kelajakda boʻlishi mumkin emas.")
     elif order_id in orders and started_at < orders[order_id]:
-        errors["started_at"] = "Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas."
+        errors["started_at"] = t("Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas.")
     data["started_at"] = started_at
 
     finished_at = None
     if form.get("finished_at"):
         finished_at = _parse_datetime(form.get("finished_at"))
         if finished_at is None:
-            errors["finished_at"] = "Tugash sana va vaqtini toʻgʻri kiriting."
+            errors["finished_at"] = t("Tugash sana va vaqtini toʻgʻri kiriting.")
         elif finished_at > now + timedelta(minutes=5):
-            errors["finished_at"] = "Tugash vaqti kelajakda boʻlishi mumkin emas."
+            errors["finished_at"] = t("Tugash vaqti kelajakda boʻlishi mumkin emas.")
         elif started_at and finished_at <= started_at:
-            errors["finished_at"] = "Tugash vaqti boshlanish vaqtidan keyin boʻlishi kerak."
+            errors["finished_at"] = t("Tugash vaqti boshlanish vaqtidan keyin boʻlishi kerak.")
     data["finished_at"] = finished_at
 
     operators = None
     if form.get("operators"):
         operators = _parse_int(form.get("operators"))
         if operators is None or not 1 <= operators <= MAX_OPERATORS:
-            errors["operators"] = f"Operatorlar soni 1 dan {MAX_OPERATORS} gacha boʻlishi kerak."
+            errors["operators"] = t("Operatorlar soni 1 dan {limit} gacha boʻlishi kerak.", limit=MAX_OPERATORS)
     data["operators"] = operators
 
     completed = _parse_optional_count(form, "boxes_completed", "Tayyor qutilar soni", errors)
     defective = _parse_optional_count(form, "boxes_defective", "Brak qutilar soni", errors)
     if completed is not None and defective is not None and defective > completed:
-        errors["boxes_defective"] = "Brak qutilar soni tayyor qutilardan koʻp boʻlishi mumkin emas."
+        errors["boxes_defective"] = t("Brak qutilar soni tayyor qutilardan koʻp boʻlishi mumkin emas.")
     if finished_at and completed is None and "boxes_completed" not in errors:
-        errors["boxes_completed"] = "Bosqich tugagan boʻlsa, tayyor qutilar sonini kiriting."
+        errors["boxes_completed"] = t("Bosqich tugagan boʻlsa, tayyor qutilar sonini kiriting.")
     data["boxes_completed"] = completed
     data["boxes_defective"] = defective
 
     entry_mode = form.get("entry_mode") or "realtime"
     if entry_mode not in ("realtime", "end_of_day"):
-        errors["entry_mode"] = "Kiritish usulini tanlang."
+        errors["entry_mode"] = t("Kiritish usulini tanlang.")
     data["entry_mode"] = entry_mode
 
     entered_by = (form.get("entered_by") or "").strip()
     if not entered_by:
-        errors["entered_by"] = "Kiritgan shaxs koʻrsatilmagan."
+        errors["entered_by"] = t("Kiritgan shaxs koʻrsatilmagan.")
     data["entered_by"] = entered_by
 
     return data, errors

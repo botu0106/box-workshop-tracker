@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{ current_language() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QutiFlow – {{ _('ishlab chiqarish nazorati') }}</title>
+  <meta name="description" content="Gofrokarton qutilar sexi uchun buyurtmalar va ishlab chiqarish bosqichlarini kuzatish tizimi.">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/inter-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+</head>
+<body>
+  <main class="home">
+    <nav class="lang-switch" aria-label="Til / Language">
+      <a href="{{ url_for('account.switch_language', code='uz') }}" {% if current_language() == 'uz' %}aria-current="true"{% endif %}>UZ</a>
+      <a href="{{ url_for('account.switch_language', code='en') }}" {% if current_language() == 'en' %}aria-current="true"{% endif %}>EN</a>
+    </nav>
+    <div class="edge edge-left" aria-hidden="true"></div>
+    <div class="edge edge-right" aria-hidden="true"></div>
+    <img class="art" src="{{ url_for('static', filename='img/home-illustrations.webp') }}" alt="" aria-hidden="true">
+    {% for piece in ['net', 'chart', 'open-box', 'card', 'box'] %}
+    <img class="art-piece art-{{ piece }}" src="{{ url_for('static', filename='img/art-' ~ piece ~ '.webp') }}" alt="" aria-hidden="true" loading="lazy">
+    {% endfor %}
+
+    <div class="content">
+      <h1 class="brand">
+        <img class="logo" src="{{ url_for('static', filename='img/qutiflow-logo.svg') }}" alt="QutiFlow" width="288" height="65">
+      </h1>
+      <p class="lead">{{ _('Ishlab chiqarish jarayonlarini boshqarish va monitoring qilish tizimi.') }}</p>
+      <p>{{ _('Buyurtmalarni kuzatish, ishlab chiqarish bosqichlarini nazorat qilish, xomashyo hisobini yuritish va ishlab chiqarish samaradorligini tahlil qilish — barchasi yagona platformada.') }}</p>
+      <p>{{ _('Xizmatimizdan foydalanish va jamoamizning bir qismiga aylanish uchun tizimga kiring.') }}</p>
+      <a class="btn-enter" href="{{ url_for('auth.login') }}">{{ _('Kirish') }}</a>
+    </div>
+  </main>
+</body>
+</html>

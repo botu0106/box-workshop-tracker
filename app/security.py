@@ -4,13 +4,15 @@ import secrets
 
 from flask import abort, current_app, jsonify, render_template, request, session
 
+from .i18n import t
+
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
-# Bootstrap and its icons load from jsDelivr; everything else must come from this site.
+# Styles, fonts, scripts and pictures all come from this site; nothing is loaded from outside.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-    "font-src 'self' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self'; "
     "script-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "frame-ancestors 'none'; "
@@ -53,6 +55,7 @@ def add_security_headers(response):
 
 
 def _error(code, message):
+    message = t(message)
     if request.path.startswith("/api/"):
         return jsonify(error=message), code
     return render_template("error.html", code=code, message=message), code

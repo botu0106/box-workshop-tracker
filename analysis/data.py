@@ -21,7 +21,7 @@ TABLE_QUERIES = {
     """,
     "stages": """
         SELECT se.stage_event_id, se.order_id, s.code AS stage_code, s.name AS stage,
-               m.code AS machine, se.started_at, se.finished_at, se.operators,
+               m.code AS machine, m.machine_type AS machine_name, se.started_at, se.finished_at, se.operators,
                se.boxes_completed, se.boxes_defective, se.entry_mode, se.created_at
         FROM stage_events se
         JOIN stages s USING (stage_id)

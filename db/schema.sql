@@ -111,3 +111,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_stage_per_order ON stage_events(order_id, s
 ALTER TABLE stage_events DROP CONSTRAINT IF EXISTS stage_events_operators_check;
 ALTER TABLE stage_events ADD CONSTRAINT stage_events_operators_check
     CHECK (operators BETWEEN 1 AND 20);
+
+-- Personal settings and account information (redesign, Dec 2026)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'light';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'uz';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS menu_collapsed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS compact_cards BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_theme_check;
+ALTER TABLE users ADD CONSTRAINT users_theme_check CHECK (theme IN ('light', 'dark', 'auto'));
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_language_check;
+ALTER TABLE users ADD CONSTRAINT users_language_check CHECK (language IN ('uz', 'en'));

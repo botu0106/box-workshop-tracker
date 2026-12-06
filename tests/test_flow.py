@@ -259,8 +259,9 @@ def test_urgent_order_can_have_many_operators(client, db_cursor):
     assert db_cursor.fetchone()["operators"] == 6
 
 
-def test_done_orders_page_lists_old_completed_orders_and_filters(client, db_cursor):
+def test_order_list_tabs_and_search(client, db_cursor):
     order = _create_order(client, db_cursor, code="OLD-7")
+    _create_order(client, db_cursor, code="NEW-8")
     db_cursor.execute(
         "UPDATE orders SET completed_at = received_at + INTERVAL '2 days' WHERE order_id = %s;",
         (order["order_id"],),
@@ -268,15 +269,21 @@ def test_done_orders_page_lists_old_completed_orders_and_filters(client, db_curs
     db_cursor.connection.commit()
 
     client.get("/orders")  # shows and clears the "saved" message
-    assert "OLD-7" not in client.get("/orders").get_data(as_text=True)   # older than 3 days
-    page = client.get("/orders/done").get_data(as_text=True)
-    assert "№ OLD-7" in page and "2.0 kunda" in page
-    assert "OLD-7" in client.get("/orders/done?q=old").get_data(as_text=True)
-    assert "OLD-7" not in client.get("/orders/done?q=nomatch").get_data(as_text=True)
-    assert "OLD-7" in client.get("/orders/done?month=2026-10").get_data(as_text=True)
-    assert client.get("/orders/done?page=abc&month=bad").status_code == 200
+    open_tab = client.get("/orders").get_data(as_text=True)
+    assert "№ NEW-8" in open_tab and "№ OLD-7" not in open_tab   # only orders in work
+    done_tab = client.get("/orders?tab=done").get_data(as_text=True)
+    assert "№ OLD-7" in done_tab and "2.0 kunda" in done_tab and "№ NEW-8" not in done_tab
+    all_tab = client.get("/orders?tab=all").get_data(as_text=True)
+    assert "№ OLD-7" in all_tab and "№ NEW-8" in all_tab
+    assert "OLD-7" in client.get("/orders?tab=done&q=old").get_data(as_text=True)
+    assert "OLD-7" not in client.get("/orders?tab=done&q=nomatch").get_data(as_text=True)
+    assert client.get("/orders?tab=bad&page=abc").status_code == 200
+    # the old address still works
+    assert client.get("/orders/done").headers["Location"].endswith("/orders?tab=done")
 
 
-def test_navigation_has_orders_button_on_every_page(client):
-    html = client.get("/dashboard").get_data(as_text=True)
-    assert ">Buyurtmalar</a>" in html and ">Tayyor</a>" in html
+def test_navigation_is_on_every_page(client):
+    for url in ("/home", "/orders", "/dashboard", "/profile", "/settings"):
+        html = client.get(url).get_data(as_text=True)
+        for link in ('href="/home"', 'href="/orders"', 'href="/dashboard"', 'href="/profile"', 'href="/settings"'):
+            assert link in html, (url, link)

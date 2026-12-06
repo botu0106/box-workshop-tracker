@@ -1,57 +1,54 @@
-{% extends "base.html" %}
-{% block title %}Roʻyxatdan oʻtish{% endblock %}
-
-{% macro err(name) %}
-  {% if errors.get(name) %}<div class="text-danger small mt-1">{{ errors[name] }}</div>{% endif %}
-{% endmacro %}
-
+{% extends "auth_base.html" %}
+{% set toast_errors = errors.values()|list %}
+{% block title %}{{ _('Roʻyxatdan oʻtish') }}{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-12 col-sm-8 col-md-5">
-    <h1 class="h3 mb-2">Roʻyxatdan oʻtish</h1>
-    <p class="text-secondary small">Hisob sex egasi tasdiqlagandan keyin ishlaydi.</p>
-    <form method="post" class="d-grid gap-3" novalidate id="register-form">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div>
-        <label class="form-label" for="username">Login</label>
-        <input id="username" name="username" class="form-control" required minlength="3" maxlength="30"
-               pattern="[A-Za-z0-9_]+" autocomplete="username" value="{{ form.get('username', '') }}">
-        <div class="form-text">3–30 ta lotin harfi, raqam yoki _</div>
-        {{ err('username') }}
-      </div>
-      <div>
-        <label class="form-label" for="password">Parol</label>
-        <input id="password" name="password" type="password" class="form-control" required minlength="8"
-               autocomplete="new-password">
-        {{ err('password') }}
-      </div>
-      <div>
-        <label class="form-label" for="password_confirm">Parolni takrorlang</label>
-        <input id="password_confirm" name="password_confirm" type="password" class="form-control" required
-               autocomplete="new-password">
-        <div class="text-danger small mt-1" id="confirm-error" hidden>Parollar bir xil emas.</div>
-        {{ err('password_confirm') }}
-      </div>
-      <button class="btn btn-primary">Soʻrov yuborish</button>
-      <a class="btn btn-outline-secondary" href="{{ url_for('auth.login') }}">Kirish sahifasiga qaytish</a>
-    </form>
+<h1>{{ _('Roʻyxatdan oʻtish') }}</h1>
+<p class="auth-sub">{{ _('Kompaniya egasi tasdiqlagandan soʻng tizimga kiradi') }}</p>
+<form method="post" novalidate id="register-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label class="sr-only" for="username">{{ _('Foydalanuvchi nomi') }}</label>
+    <input id="username" name="username" placeholder="{{ _('Foydalanuvchi nomi') }}" required minlength="3" maxlength="30"
+           pattern="[A-Za-z0-9_]+" autocomplete="username" value="{{ form.get('username', '') }}"
+           aria-describedby="username-hint" {% if errors.get('username') %}aria-invalid="true"{% endif %}>
+    <p class="hint" id="username-hint">{{ _('3–30 ta lotin harfi, raqam yoki _') }}</p>
   </div>
-</div>
+  <div class="field has-eye">
+    <label class="sr-only" for="password">{{ _('Parol') }}</label>
+    <input id="password" name="password" type="password" placeholder="{{ _('Parol') }}" required minlength="8"
+           autocomplete="new-password" aria-describedby="password-hint"
+           {% if errors.get('password') %}aria-invalid="true"{% endif %}>
+    {{ eye_button('password') }}
+    <p class="hint" id="password-hint">{{ _('Kamida 8 ta belgi') }}</p>
+  </div>
+  <div class="field has-eye">
+    <label class="sr-only" for="password_confirm">{{ _('Parolni takrorlang') }}</label>
+    <input id="password_confirm" name="password_confirm" type="password" placeholder="{{ _('Parolni takrorlang') }}" required
+           autocomplete="new-password" {% if errors.get('password_confirm') %}aria-invalid="true"{% endif %}>
+    {{ eye_button('password_confirm') }}
+  </div>
+  <button class="btn btn-main">{{ _('Soʻrov yuborish') }}</button>
+  <a class="btn btn-second" href="{{ url_for('auth.login') }}">{{ _('Kirish sahifasiga qaytish') }}</a>
+</form>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  // Client-side check before sending; the server checks the same rules again
+  // Quick check in the browser; the server checks the same rules again
   const form = document.getElementById("register-form");
-  const password = document.getElementById("password");
-  const confirmField = document.getElementById("password_confirm");
-  const confirmError = document.getElementById("confirm-error");
   form.addEventListener("submit", function (event) {
-    const mismatch = password.value !== confirmField.value;
-    confirmError.hidden = !mismatch;
-    if (mismatch || !form.checkValidity()) {
+    const username = document.getElementById("username");
+    const password = document.getElementById("password");
+    const confirmField = document.getElementById("password_confirm");
+    const problems = [];
+    if (!username.checkValidity()) problems.push([username, {{ _('Foydalanuvchi nomi 3–30 ta lotin harfi, raqam yoki _ boʻlishi kerak.')|tojson }}]);
+    if (password.value.length < 8) problems.push([password, {{ _('Parol kamida 8 ta belgidan iborat boʻlishi kerak.')|tojson }}]);
+    else if (password.value !== confirmField.value) problems.push([confirmField, {{ _('Parollar bir xil emas.')|tojson }}]);
+    [username, password, confirmField].forEach(function (f) { f.removeAttribute("aria-invalid"); });
+    if (problems.length) {
       event.preventDefault();
-      form.classList.add("was-validated");
+      problems.forEach(function (p) { p[0].setAttribute("aria-invalid", "true"); showToast(p[1]); });
+      problems[0][0].focus();
     }
   });
 </script>

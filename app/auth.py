@@ -10,6 +10,7 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db
+from .i18n import t
 
 bp = Blueprint("auth", __name__)
 
@@ -30,7 +31,11 @@ def load_logged_in_user():
     if user_id is not None:
         cur = get_db().cursor()
         cur.execute(
-            "SELECT user_id, username, role FROM users WHERE user_id = %s AND active;",
+            """
+            SELECT user_id, username, role, theme, language, menu_collapsed, compact_cards,
+                   created_at, last_login_at, password_changed_at
+            FROM users WHERE user_id = %s AND active;
+            """,
             (user_id,),
         )
         g.user = cur.fetchone()
@@ -70,7 +75,7 @@ def _safe_next(url):
     """Only allow redirects to pages on this site (prevents open redirects)."""
     if url and url.startswith("/") and not url.startswith("//"):
         return url
-    return url_for("main.list_orders")
+    return url_for("main.overview")
 
 
 def _too_many_attempts(address):
@@ -87,7 +92,7 @@ def login():
         address = request.remote_addr or "unknown"
         if not current_app.config.get("TESTING_NO_THROTTLE") and _too_many_attempts(address):
             return render_template(
-                "login.html", error="Juda koʻp urinish. 10 daqiqadan keyin qayta urinib koʻring.",
+                "login.html", error=t("Juda koʻp urinish. 10 daqiqadan keyin qayta urinib koʻring."),
             ), 429
 
         username = (request.form.get("username") or "").strip().lower()
@@ -102,13 +107,20 @@ def login():
         # Same message for unknown user and wrong password, so usernames cannot be guessed
         if user is None or not check_password_hash(user["password_hash"], password):
             _failed_logins[address].append(time.monotonic())
-            error = "Login yoki parol notoʻgʻri."
+            error = t("Login yoki parol notoʻgʻri.")
         elif not user["active"]:
-            error = "Hisobingiz hali egasi tomonidan tasdiqlanmagan."
+            error = t("Hisobingiz hali egasi tomonidan tasdiqlanmagan.")
         else:
             _failed_logins.pop(address, None)
+            language = session.get("lang")
             session.clear()
             session["user_id"] = user["user_id"]
+            if language:
+                session["lang"] = language
+            conn = get_db()
+            with conn.cursor() as cur:
+                cur.execute("UPDATE users SET last_login_at = now() WHERE user_id = %s;", (user["user_id"],))
+            conn.commit()
             return redirect(_safe_next(request.args.get("next")))
 
     return render_template("login.html", error=error)
@@ -118,12 +130,12 @@ def validate_registration(form):
     errors = {}
     username = (form.get("username") or "").strip().lower()
     if not (3 <= len(username) <= 30) or not username.replace("_", "").isalnum():
-        errors["username"] = "Login 3–30 ta harf, raqam yoki _ dan iborat boʻlishi kerak."
+        errors["username"] = t("Login 3–30 ta harf, raqam yoki _ dan iborat boʻlishi kerak.")
     password = form.get("password") or ""
     if len(password) < MIN_PASSWORD_LENGTH:
-        errors["password"] = f"Parol kamida {MIN_PASSWORD_LENGTH} ta belgidan iborat boʻlishi kerak."
+        errors["password"] = t("Parol kamida {n} ta belgidan iborat boʻlishi kerak.", n=MIN_PASSWORD_LENGTH)
     elif password != (form.get("password_confirm") or ""):
-        errors["password_confirm"] = "Parollar bir xil emas."
+        errors["password_confirm"] = t("Parollar bir xil emas.")
     return username, password, errors
 
 
@@ -146,18 +158,18 @@ def register():
                         (username, generate_password_hash(password)),
                     )
                 conn.commit()
-                flash("Soʻrov yuborildi. Egasi tasdiqlagach, tizimga kira olasiz.", "success")
+                flash(t("Soʻrov yuborildi. Egasi tasdiqlagach, tizimga kira olasiz."), "success")
                 return redirect(url_for("auth.login"))
             except psycopg2.errors.UniqueViolation:
                 conn.rollback()
-                errors["username"] = "Bu login band."
+                errors["username"] = t("Bu login band.")
     return render_template("register.html", errors=errors, form=form)
 
 
 @bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
-    flash("Tizimdan chiqdingiz.", "success")
+    flash(t("Tizimdan chiqdingiz."), "success")
     return redirect(url_for("auth.login"))
 
 
@@ -168,9 +180,26 @@ def logout():
 def list_users():
     cur = get_db().cursor()
     cur.execute(
-        "SELECT user_id, username, role, active, created_at FROM users ORDER BY active, username;"
+        """
+        SELECT u.user_id, u.username, u.role, u.active, u.created_at, u.last_login_at,
+               (SELECT COUNT(*) FROM stage_events se
+                 WHERE se.entered_by = u.username
+                   AND se.created_at >= date_trunc('month', now()))
+             + (SELECT COUNT(*) FROM orders o
+                 WHERE o.entered_by = u.username
+                   AND o.created_at >= date_trunc('month', now())) AS entries_month
+        FROM users u
+        ORDER BY u.username;
+        """
     )
-    return render_template("users.html", users=cur.fetchall())
+    users = cur.fetchall()
+    # A request that was never approved has never logged in; a blocked account has
+    return render_template(
+        "users.html",
+        pending=[u for u in users if not u["active"] and u["last_login_at"] is None],
+        active=[u for u in users if u["active"]],
+        blocked=[u for u in users if not u["active"] and u["last_login_at"] is not None],
+    )
 
 
 @bp.route("/users/<int:user_id>", methods=["POST"])
@@ -181,7 +210,7 @@ def update_user(user_id):
     The owner cannot lock themselves out.
     """
     if user_id == g.user["user_id"]:
-        flash("Oʻz hisobingizni bu yerda oʻzgartira olmaysiz.", "warning")
+        flash(t("Oʻz hisobingizni bu yerda oʻzgartira olmaysiz."), "warning")
         return redirect(url_for("auth.list_users"))
 
     action = request.form.get("action")
@@ -193,13 +222,14 @@ def update_user(user_id):
             removed = cur.fetchone()
         conn.commit()
         if removed is None:
-            flash("Faol foydalanuvchini oʻchirib boʻlmaydi. Avval bloklang.", "warning")
+            flash(t("Faol foydalanuvchini oʻchirib boʻlmaydi. Avval bloklang."), "warning")
         else:
-            flash(f"{removed['username']} soʻrovi rad etildi va oʻchirildi.", "success")
+            flash(t("{name} oʻchirildi.", name=removed["username"]), "success")
         return redirect(url_for("auth.list_users"))
 
     changes = {
         "approve": "active = TRUE",
+        "unblock": "active = TRUE",
         "block": "active = FALSE",
         "make_owner": "role = 'owner'",
         "make_manager": "role = 'manager'",
@@ -212,5 +242,5 @@ def update_user(user_id):
         if cur.fetchone() is None:
             abort(404)
     conn.commit()
-    flash("Foydalanuvchi yangilandi.", "success")
+    flash(t("Foydalanuvchi yangilandi."), "success")
     return redirect(url_for("auth.list_users"))

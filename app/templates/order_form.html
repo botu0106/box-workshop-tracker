@@ -1,184 +1,134 @@
 {% extends "base.html" %}
-{% block title %}{% if editing %}Buyurtmani tahrirlash{% else %}Yangi buyurtma{% endif %}{% endblock %}
-
-{% macro err(name) %}
-  {% if errors.get(name) %}<div class="text-danger small mt-1">{{ errors[name] }}</div>{% endif %}
-{% endmacro %}
-
+{% from "_ui.html" import page_header, err, invalid, chip, csrf %}
+{% block html_class %}no-tabbar{% endblock %}
+{% block title %}{{ _('Buyurtmani tahrirlash') if editing else _('Yangi buyurtma') }}{% endblock %}
 {% block content %}
 {% if editing %}
-<a class="btn btn-outline-secondary mb-3" href="{{ url_for('main.order_detail', order_id=editing.order_id) }}">← Buyurtmaga qaytish</a>
-<h1 class="h4 mb-3">Buyurtmani tahrirlash</h1>
-{% if route_locked %}
-<div class="alert alert-info small">Bosqichlar kiritilgani uchun quti turi va pardozni oʻzgartirib boʻlmaydi.</div>
-{% endif %}
+  {{ page_header(_('Buyurtmani tahrirlash') ~ ' · № ' ~ editing.order_code, None, url_for('main.order_detail', order_id=editing.order_id), _('Buyurtmaga qaytish')) }}
 {% else %}
-<a class="btn btn-outline-secondary mb-3" href="{{ url_for('main.list_orders') }}">← Buyurtmalar</a>
-<h1 class="h4 mb-3">Yangi buyurtma</h1>
+  {{ page_header(_('Yangi buyurtma'), _('Majburiy: raqam, quti turi, soni va qabul vaqti'), url_for('main.list_orders'), _('Buyurtmalar')) }}
 {% endif %}
-<form method="post" class="d-grid gap-4" style="max-width: 640px;">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  <div>
-    <label class="form-label fw-semibold" for="order_code">Buyurtma raqami</label>
-    <input id="order_code" name="order_code" class="form-control form-control-lg" maxlength="30" required
-           placeholder="masalan, 115" value="{{ form.get('order_code', '') }}">
-    <div class="form-text">Sexdagi buyurtma raqami. Mijoz nomini yozmang.</div>
-    {{ err('order_code') }}
-  </div>
+<form method="post" class="grid-wide" id="order-form" novalidate>
+  {{ csrf() }}
+  <section class="card">
+    {% if route_locked %}
+    <div class="info-box">{{ _('Bosqichlar kiritilgani uchun quti turi va pardozni oʻzgartirib boʻlmaydi.') }}</div>
+    {% endif %}
 
-  <fieldset>
-    <legend class="form-label fw-semibold fs-6">Quti turi</legend>
-    <div class="row g-2">
-      {% for b in box_types %}
-      <div class="col-6">
-        <input type="radio" class="btn-check" name="box_type_id" id="bt{{ b.box_type_id }}"
-               value="{{ b.box_type_id }}" data-code="{{ b.code }}" required
-               {% if route_locked %}disabled{% endif %}
-               {% if form.get('box_type_id') == b.box_type_id|string %}checked{% endif %}>
-        <label class="btn btn-outline-primary btn-tap w-100" for="bt{{ b.box_type_id }}">{{ b.name }}</label>
+    <div class="fsec">
+      <label class="fl" for="order_code">{{ _('Buyurtma raqami') }}</label>
+      <input id="order_code" name="order_code" class="inp" maxlength="30" required autocomplete="off"
+             placeholder="{{ _('masalan, 115') }}" value="{{ form.get('order_code', '') }}" {{ invalid(errors, 'order_code') }}>
+      <div class="help">{{ _('Mijoz ismini yozmang — faqat raqam yoki kod.') }}</div>
+      {{ err(errors, 'order_code') }}
+    </div>
+
+    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
+      <legend class="fl">{{ _('Quti turi') }}</legend>
+      <div class="chips c4">
+        {% for b in box_types %}
+          {{ chip('box_type_id', b.box_type_id, _(b.name), form.get('box_type_id') == b.box_type_id|string, route_locked, 'data-code="' ~ b.code ~ '" required') }}
+        {% endfor %}
       </div>
-      {% endfor %}
-    </div>
-    {{ err('box_type_id') }}
-  </fieldset>
+      {% if route_locked %}<input type="hidden" name="box_type_id" value="{{ form.get('box_type_id') }}">{% endif %}
+      {{ err(errors, 'box_type_id') }}
+    </fieldset>
 
-  <div>
-    <label class="form-label fw-semibold" for="quantity">Soni (dona)</label>
-    <div class="row g-2 mb-2">
-      {% for preset in [1000, 1500, 2000] %}
-      <div class="col-4">
-        <button type="button" class="btn btn-outline-secondary btn-tap w-100 qty-preset" data-qty="{{ preset }}">{{ preset }}</button>
+    <div class="fsec">
+      <label class="fl" for="quantity">{{ _('Soni') }} <small>{{ _('dona') }}</small></label>
+      <div class="qty">
+        {% for preset in [100, 500, 1000, 2000] %}
+        <button type="button" class="chip" data-fill="#quantity" data-value="{{ preset }}">{{ preset }}</button>
+        {% endfor %}
+        <input id="quantity" name="quantity" type="text" inputmode="numeric" pattern="[0-9]*" class="inp" required
+               value="{{ form.get('quantity', '') }}" aria-label="{{ _('Soni') }}" {{ invalid(errors, 'quantity') }}>
       </div>
-      {% endfor %}
+      {{ err(errors, 'quantity') }}
     </div>
-    <input id="quantity" name="quantity" type="text" inputmode="numeric" pattern="[0-9]*"
-           class="form-control form-control-lg" required value="{{ form.get('quantity', '') }}">
-    {{ err('quantity') }}
-  </div>
 
-  <fieldset id="finishing-group">
-    <legend class="form-label fw-semibold fs-6">Pardoz (mijoz xohishi)</legend>
-    <div class="row g-2">
-      {% for value, label in [('none', 'Yoʻq'), ('laminate', 'Laminatsiya'), ('lacquer', 'Lak')] %}
-      <div class="col-4">
-        <input type="radio" class="btn-check" name="finishing" id="fin-{{ value }}" value="{{ value }}" {% if route_locked %}disabled{% endif %}
-               {% if form.get('finishing', 'none') == value %}checked{% endif %}>
-        <label class="btn btn-outline-primary btn-tap w-100" for="fin-{{ value }}">{{ label }}</label>
+    <div class="fsec">
+      <label class="fl" for="received_at">{{ _('Qachon qabul qilindi?') }}</label>
+      <input id="received_at" name="received_at" type="datetime-local" class="inp" required
+             value="{{ form.get('received_at', '') }}" {{ invalid(errors, 'received_at') }}>
+      {{ err(errors, 'received_at') }}
+    </div>
+
+    <fieldset class="fsec" id="finishing-group" style="border:0;padding:0;margin-left:0;margin-right:0">
+      <legend class="fl">{{ _('Pardoz') }} <small>{{ _('faqat rangli va mikro qutilar uchun') }}</small></legend>
+      <div class="chips c3">
+        {% for value, label in [('none', _('Yoʻq')), ('laminate', _('Laminatsiya')), ('lacquer', _('Lak'))] %}
+          {{ chip('finishing', value, label, form.get('finishing', 'none') == value, route_locked) }}
+        {% endfor %}
       </div>
-      {% endfor %}
-    </div>
-    {{ err('finishing') }}
-  </fieldset>
+      {% if route_locked %}<input type="hidden" name="finishing" value="{{ form.get('finishing', 'none') }}">{% endif %}
+      {{ err(errors, 'finishing') }}
+    </fieldset>
 
-  <fieldset>
-    <legend class="form-label fw-semibold fs-6">Quti yelimlanadimi?</legend>
-    <div class="row g-2">
-      {% for value, label in [('yes', 'Ha, yelimlanadi'), ('no', 'Yoʻq, qulfli (yelimsiz)')] %}
-      <div class="col-6">
-        <input type="radio" class="btn-check" name="glued" id="glued-{{ value }}" value="{{ value }}"
-               {% if glue_locked %}disabled{% endif %}
-               {% if form.get('glued', 'yes') == value %}checked{% endif %}>
-        <label class="btn btn-outline-primary btn-tap w-100" for="glued-{{ value }}">{{ label }}</label>
+    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
+      <legend class="fl">{{ _('Quti yelimlanadimi?') }}</legend>
+      <div class="chips c2">
+        {{ chip('glued', 'yes', _('Ha, yelimlanadi'), form.get('glued', 'yes') == 'yes', glue_locked) }}
+        {{ chip('glued', 'no', _('Yoʻq, qulfli'), form.get('glued', 'yes') == 'no', glue_locked) }}
       </div>
-      {% endfor %}
-    </div>
-    <div class="form-text">Tishchalar bilan yigʻiladigan qutilarda yelimlash bosqichi boʻlmaydi.</div>
-    {{ err('glued') }}
-  </fieldset>
+      {% if glue_locked %}<input type="hidden" name="glued" value="{{ form.get('glued', 'yes') }}">{% endif %}
+      <div class="help">{{ _('Tishchalar bilan yigʻiladigan qutilarda yelimlash bosqichi boʻlmaydi.') }}</div>
+      {{ err(errors, 'glued') }}
+    </fieldset>
 
-  <fieldset>
-    <legend class="form-label fw-semibold fs-6">Xomashyo omborda bormi?</legend>
-    <div class="row g-2">
-      {% for value, label in [('yes', 'Ha'), ('no', 'Yoʻq')] %}
-      <div class="col-6">
-        <input type="radio" class="btn-check" name="material_in_stock" id="stock-{{ value }}" value="{{ value }}" required
-               {% if form.get('material_in_stock') == value %}checked{% endif %}>
-        <label class="btn btn-outline-primary btn-tap w-100" for="stock-{{ value }}">{{ label }}</label>
+    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
+      <legend class="fl">{{ _('Xomashyo omborda bormi?') }}</legend>
+      <div class="chips c2">
+        {{ chip('material_in_stock', 'yes', _('Ha, bor'), form.get('material_in_stock') == 'yes', False, 'required') }}
+        {{ chip('material_in_stock', 'no', _('Yoʻq, kutilmoqda'), form.get('material_in_stock') == 'no') }}
       </div>
-      {% endfor %}
-    </div>
-    {{ err('material_in_stock') }}
-    <div id="material-arrival" class="mt-3">
-      <label class="form-label" for="material_received_at">Xomashyo qachon keldi? (hali kelmagan boʻlsa, boʻsh qoldiring)</label>
-      <input id="material_received_at" name="material_received_at" type="datetime-local" class="form-control"
-             value="{{ form.get('material_received_at', '') }}">
-      {{ err('material_received_at') }}
-    </div>
-  </fieldset>
-
-  <div>
-    <label class="form-label fw-semibold" for="received_at">Buyurtma qachon qabul qilingan?</label>
-    <input id="received_at" name="received_at" type="datetime-local" class="form-control form-control-lg"
-           required value="{{ form.get('received_at', '') }}">
-    {{ err('received_at') }}
-  </div>
-
-  <div>
-    <label class="form-label fw-semibold" for="promised_date">Mijozga qachon tayyor boʻladi deb aytildi?</label>
-    <div class="row g-2 mb-2">
-      {% for days, label in [(1, 'Ertaga'), (3, '3 kundan keyin'), (7, '1 haftadan keyin')] %}
-      <div class="col-4">
-        <button type="button" class="btn btn-outline-secondary btn-tap w-100 promise-preset" data-days="{{ days }}">{{ label }}</button>
+      {{ err(errors, 'material_in_stock') }}
+      <div class="sub-box" id="material-arrival">
+        <label class="fl" for="material_received_at" style="font-size:.9rem">{{ _('Xomashyo kelgan vaqt') }} <small>{{ _('kelganda keyin ham belgilash mumkin') }}</small></label>
+        <input id="material_received_at" name="material_received_at" type="datetime-local" class="inp"
+               value="{{ form.get('material_received_at', '') }}" {{ invalid(errors, 'material_received_at') }}>
+        {{ err(errors, 'material_received_at') }}
       </div>
-      {% endfor %}
-    </div>
-    <input id="promised_date" name="promised_date" type="date" class="form-control form-control-lg"
-           value="{{ form.get('promised_date', '') }}">
-    <div class="form-text">Muddat aytilmagan boʻlsa, boʻsh qoldiring. Shu sana yaqinlashsa, hisobotda ogohlantirish chiqadi.</div>
-    {{ err('promised_date') }}
-  </div>
+    </fieldset>
 
-  <button class="btn btn-primary btn-lg py-3 fw-semibold">{% if editing %}Oʻzgarishlarni saqlash{% else %}Saqlash{% endif %}</button>
+    <div class="fsec">
+      <label class="fl" for="promised_date">{{ _('Mijozga qachon tayyor boʻladi deb aytildi?') }}</label>
+      <div class="chips c3" style="margin-bottom:8px">
+        {% for days, label in [(1, _('Ertaga')), (3, _('3 kundan keyin')), (7, _('1 haftadan keyin'))] %}
+        <button type="button" class="chip promise-preset" data-days="{{ days }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <input id="promised_date" name="promised_date" type="date" class="inp"
+             value="{{ form.get('promised_date', '') }}" {{ invalid(errors, 'promised_date') }}>
+      <div class="help">{{ _('Muddat aytilmagan boʻlsa, boʻsh qoldiring.') }}</div>
+      {{ err(errors, 'promised_date') }}
+    </div>
+
+    <div class="factions">
+      <a class="b b-line" href="{{ url_for('main.order_detail', order_id=editing.order_id) if editing else url_for('main.list_orders') }}">{{ _('Bekor qilish') }}</a>
+      <button class="b b-main">{{ _('Saqlash') }}</button>
+    </div>
+  </section>
+
+  <section class="card" aria-live="polite">
+    <h2 class="card-title">{{ _('Bosqichlar') }} <span class="muted" style="font-weight:500;font-size:.85rem">{{ _('tanlovga qarab') }}</span></h2>
+    <ol class="route" id="route-preview"><li class="off" style="text-decoration:none">{{ _('Quti turini tanlang') }}</li></ol>
+    <div class="estimate" id="estimate" hidden>{{ _('Taxminiy muddat') }}: <b id="estimate-days"></b>
+      <div class="help" id="estimate-note" style="margin-top:4px"></div></div>
+  </section>
 </form>
 {% endblock %}
 
 {% block scripts %}
-<script>
-  // Quick quantity buttons
-  const quantityInput = document.getElementById("quantity");
-  document.querySelectorAll(".qty-preset").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      quantityInput.value = btn.dataset.qty;
-    });
-  });
-
-  // Quick promised-date buttons: counted from the day the order was received (or today)
-  const promisedInput = document.getElementById("promised_date");
-  document.querySelectorAll(".promise-preset").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const received = document.getElementById("received_at").value;
-      const day = received ? new Date(received.slice(0, 10) + "T12:00") : new Date();
-      day.setDate(day.getDate() + Number(btn.dataset.days));
-      const pad = function (n) { return String(n).padStart(2, "0"); };
-      promisedInput.value = day.getFullYear() + "-" + pad(day.getMonth() + 1) + "-" + pad(day.getDate());
-    });
-  });
-
-  // Lamination / lacquer is only offered for colour and micro boxes
-  const finishingCodes = {{ finishing_codes|tojson }};
-  const finishingGroup = document.getElementById("finishing-group");
-  function updateFinishing() {
-    const picked = document.querySelector('input[name="box_type_id"]:checked');
-    const show = picked !== null && finishingCodes.includes(picked.dataset.code);
-    finishingGroup.hidden = !show;
-    if (!show) document.getElementById("fin-none").checked = true;
-  }
-  document.querySelectorAll('input[name="box_type_id"]').forEach(function (input) {
-    input.addEventListener("change", updateFinishing);
-  });
-  updateFinishing();
-
-  // The material arrival time is asked only when the material was not in stock
-  const arrivalBlock = document.getElementById("material-arrival");
-  function updateArrival() {
-    const noStock = document.getElementById("stock-no").checked;
-    arrivalBlock.hidden = !noStock;
-    if (!noStock) document.getElementById("material_received_at").value = "";
-  }
-  document.querySelectorAll('input[name="material_in_stock"]').forEach(function (input) {
-    input.addEventListener("change", updateArrival);
-  });
-  updateArrival();
-</script>
+<script id="form-data" type="application/json">{{ {
+  'routes': routes,
+  'finishing_codes': finishing_codes,
+  'labels': {
+    'finishing': _('pardoz'), 'off': _('tanlanmagan'), 'glued': _('yelimlanadi'), 'unglued': _('yelimsiz'),
+    'days': _('kun'), 'waiting': _('Xomashyo kutilayotgani uchun koʻproq boʻlishi mumkin'),
+    'baseline': _('Shu turdagi tayyor buyurtmalar medianasi'), 'model': _('Model hisobi'), 'pick': _('Quti turini tanlang'),
+  },
+  'estimate_url': url_for('dashboard.estimate_json'),
+}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/order_form.js') }}"></script>
 {% endblock %}

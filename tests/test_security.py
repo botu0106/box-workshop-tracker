@@ -117,3 +117,14 @@ def test_owner_can_reject_a_pending_user_but_not_an_active_one(owner_client, ano
     remaining = [row["username"] for row in db_cursor.fetchall()]
     assert "stranger" not in remaining   # pending request removed
     assert len(remaining) == 1           # the active manager is kept
+
+
+def test_home_page_is_public_and_signed_in_users_skip_it(anon_client, client):
+    page = anon_client.get("/")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'alt="QutiFlow"' in html and 'href="/login"' in html
+    assert anon_client.get("/static/css/home.css").status_code == 200
+
+    signed_in = client.get("/")
+    assert signed_in.status_code == 302 and signed_in.headers["Location"].endswith("/home")

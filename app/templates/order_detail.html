@@ -1,126 +1,157 @@
 {% extends "base.html" %}
-{% block title %}Buyurtma {{ order.order_code }}{% endblock %}
+{% from "_ui.html" import csrf, duration %}
+{% block title %}№ {{ order.order_code }}{% endblock %}
 {% block content %}
-<div class="mb-3">
-  <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
-    <a class="btn btn-outline-secondary" href="{{ url_for('main.list_orders') }}">← Buyurtmalar</a>
-    <a class="btn btn-outline-primary" href="{{ url_for('main.edit_order', order_id=order.order_id) }}">Buyurtmani tahrirlash</a>
+<a class="back" href="{{ url_for('main.list_orders') }}">← {{ _('Buyurtmalar') }}</a>
+<div class="top">
+  <div class="top-text">
+    <h1>№ {{ order.order_code }}
+      {% if order.completed_at %}<span class="badge done">{{ _('Tayyor') }}</span>
+      {% elif done or current and current.started_at %}<span class="badge prog">{{ _('Jarayonda') }}</span>
+      {% else %}<span class="badge wait">{{ _('Boshlanmagan') }}</span>{% endif %}
+    </h1>
+    <div class="subtitle">
+      {{ _(order.box_type) }} · {{ order.quantity }} {{ _('dona') }}
+      {% if order.box_code in ['OFFSET', 'MICRO'] and order.finishing != 'none' %} · {{ finishing_label }}{% endif %}
+      {% if not order.glued %} · {{ _('yelimsiz (qulfli)') }}{% endif %}
+    </div>
   </div>
-  <h1 class="h4 mb-1">Buyurtma № {{ order.order_code }}</h1>
-  <div class="text-secondary">
-    {{ order.box_type }} · {{ order.quantity }} dona
-    {% if order.box_code in ['OFFSET', 'MICRO'] %} · {{ finishing_label }}{% endif %}
-    {% if not order.glued %} · yelimsiz (qulfli){% endif %}
-    · xomashyo {{ 'bor' if order.material_in_stock else 'yoʻq' }}
-  </div>
-</div>
-
-{% if not order.material_in_stock %}
-<div class="card mb-3 {% if not order.material_received_at %}border-warning{% endif %}">
-  <div class="card-body">
-    {% if order.material_received_at %}
-      <strong>Xomashyo keldi:</strong> {{ order.material_received_at.strftime('%d.%m.%Y %H:%M') }}
-    {% else %}
-      <form method="post" action="{{ url_for('main.material_arrived', order_id=order.order_id) }}"
-            class="row g-2 align-items-end">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="col-12 col-md-6">
-          <label class="form-label fw-semibold" for="material_received_at">Xomashyo qachon keldi?</label>
-          <input id="material_received_at" name="material_received_at" type="datetime-local"
-                 class="form-control form-control-lg" required value="{{ now_str }}">
-        </div>
-        <div class="col-12 col-md-6">
-          <button class="btn btn-warning btn-tap w-100 fw-semibold">Xomashyo keldi</button>
-        </div>
-      </form>
+  <div class="top-actions">
+    <a class="b b-line" href="{{ url_for('main.edit_order', order_id=order.order_id) }}"><svg><use href="#i-pen"/></svg>{{ _('Tahrirlash') }}</a>
+    {% if order.completed_at or g.user.role == 'owner' %}
+    <details class="menu">
+      <summary class="dots" aria-label="{{ _('Boshqa amallar') }}">⋯</summary>
+      <div class="drop">
+        {% if order.completed_at %}
+        <form method="post" action="{{ url_for('main.reopen_order', order_id=order.order_id) }}" data-confirm="{{ _('Buyurtmani qayta ochmoqchimisiz?') }}">
+          {{ csrf() }}<button>{{ _('Qayta ochish') }}</button>
+        </form>
+        {% endif %}
+        {% if g.user.role == 'owner' %}
+        <form method="post" action="{{ url_for('main.delete_order', order_id=order.order_id) }}" data-confirm="{{ _('Buyurtma va uning barcha bosqichlari oʻchiriladi. Davom etasizmi?') }}">
+          {{ csrf() }}<button class="red">{{ _('Buyurtmani oʻchirish') }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </details>
     {% endif %}
   </div>
 </div>
-{% endif %}
 
-{% if order.completed_at %}
-<div class="alert alert-success d-flex flex-wrap justify-content-between align-items-center gap-2">
-  <span><strong>Tayyor:</strong> {{ order.completed_at.strftime('%d.%m.%Y %H:%M') }}</span>
-  <form method="post" action="{{ url_for('main.reopen_order', order_id=order.order_id) }}"
-        onsubmit="return confirm('Buyurtmani qayta ochmoqchimisiz?');">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn btn-sm btn-outline-secondary">Qayta ochish</button>
-  </form>
-</div>
-{% endif %}
-
-<div class="row g-4">
-  <div class="col-12 col-lg-8">
-    <ol class="list-unstyled d-grid gap-2 mb-0">
+<div class="grid-wide order-page">
+  <section class="card">
+    <h2 class="card-title">{{ _('Bosqichlar') }}</h2>
+    <div class="prog"><div class="bar {% if order.completed_at %}done{% endif %}"><i style="width: {{ (100 * done / route|length)|round|int if route else 0 }}%"></i></div><b>{{ done }} / {{ route|length }}</b></div>
+    <ol class="steps">
+      {% set first_open = namespace(seen=False) %}
       {% for s in route %}
-      {% set running = s.started_at and not s.finished_at %}
-      <li class="card {% if running %}border-warning border-2 bg-warning-subtle{% endif %}">
-        <div class="card-body py-3 d-flex align-items-center gap-3">
-          <div class="flex-grow-1">
-            <div class="fw-semibold">
-              {% if s.finished_at %}<span class="text-success me-1" aria-hidden="true">✓</span>{% endif %}{{ s.name }}
-            </div>
-            <div class="small text-secondary">
-              {% if s.finished_at %}
-                {{ s.started_at.strftime('%d.%m %H:%M') }}–{{ s.finished_at.strftime('%H:%M') }}
-                · tayyor {{ s.boxes_completed }} · brak {{ s.boxes_defective or 0 }}
-              {% elif running %}
-                boshlandi {{ s.started_at.strftime('%d.%m %H:%M') }}
-              {% endif %}
+        {% set running = s.started_at and not s.finished_at %}
+        {% if s.finished_at %}{% set state = 'done' %}
+        {% elif running %}{% set state = 'now' %}
+        {% elif not first_open.seen and not order.completed_at %}{% set state = 'next' %}{% set first_open.seen = True %}
+        {% else %}{% set state = 'later' %}{% endif %}
+      <li class="step {{ state }}">
+        <div class="ic" aria-hidden="true">{{ '✓' if state == 'done' else loop.index }}</div>
+        <div class="sbody">
+          <div class="sname"><b>{{ _(s.name) }}</b>
+            {% if state == 'done' %}<span class="tag green">{{ _('Tayyor') }}</span>
+            {% elif state == 'now' %}<span class="tag yellow">{{ _('Jarayonda') }}</span>{% endif %}
+            {% if state == 'done' %}
+            <span class="sacts">
+              <a class="linkbtn" href="{{ url_for('main.edit_stage_event', stage_event_id=s.stage_event_id) }}">{{ _('Tahrirlash') }}</a>
+              <form method="post" action="{{ url_for('main.delete_stage_event', stage_event_id=s.stage_event_id) }}" data-confirm="{{ _('Bu bosqich yozuvini oʻchirmoqchimisiz?') }}">
+                {{ csrf() }}<button class="linkbtn danger">{{ _('Oʻchirish') }}</button>
+              </form>
+            </span>
+            {% endif %}
+          </div>
+
+          {% if state == 'done' %}
+          <div class="smeta">
+            {% if s.machine_type %}<strong>{{ _(s.machine_type) }}</strong>{% endif %}{% if s.machine_type and s.operators %} · {% endif %}{% if s.operators %}{{ _('{n} operator', n=s.operators) }}{% endif %}<br>
+            {{ s.started_at.strftime('%d.%m %H:%M') }} → {{ s.finished_at.strftime('%H:%M') if s.finished_at.date() == s.started_at.date() else s.finished_at.strftime('%d.%m %H:%M') }}
+            · {{ duration(s.minutes) }} · {{ _('tayyor {n}', n=s.boxes_completed) }} · {{ _('brak {n}', n=s.boxes_defective or 0) }}
+          </div>
+          {% elif state == 'now' %}
+          <div class="smeta">{% if s.machine_type %}<strong>{{ _(s.machine_type) }}</strong> · {% endif %}{{ _('{time} da boshlandi', time=s.started_at.strftime('%d.%m %H:%M')) }}</div>
+          <div class="box-now">
+            <div><div class="smeta" style="margin:0">{{ _('Davom etmoqda') }}</div><div class="timer" data-since="{{ s.started_at.isoformat() }}">…</div></div>
+            <div class="push">
+              <form method="post" action="{{ url_for('main.delete_stage_event', stage_event_id=s.stage_event_id) }}" data-confirm="{{ _('Bosqich boshlanishini bekor qilmoqchimisiz?') }}">
+                {{ csrf() }}<button class="linkbtn danger">{{ _('Bekor qilish') }}</button>
+              </form>
+              <a class="b b-main" href="{{ url_for('main.finish_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Tugatish') }}</a>
             </div>
           </div>
-          {% if s.finished_at %}
-            <div class="d-flex flex-column gap-2">
-              <a class="btn btn-outline-secondary" href="{{ url_for('main.edit_stage_event', stage_event_id=s.stage_event_id) }}">Tahrirlash</a>
-              <form method="post" action="{{ url_for('main.delete_stage_event', stage_event_id=s.stage_event_id) }}"
-                    onsubmit="return confirm('Bu bosqich yozuvini oʻchirmoqchimisiz?');">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-outline-danger btn-sm w-100">Oʻchirish</button>
-              </form>
-            </div>
-          {% elif running %}
-            <div class="d-flex flex-column gap-2">
-              <a class="btn btn-dark btn-tap px-4" href="{{ url_for('main.finish_stage', order_id=order.order_id, stage_id=s.stage_id) }}">Tugatish</a>
-              <form method="post" action="{{ url_for('main.delete_stage_event', stage_event_id=s.stage_event_id) }}"
-                    onsubmit="return confirm('Bosqich boshlanishini bekor qilmoqchimisiz?');">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-outline-danger btn-sm w-100">Bekor qilish</button>
-              </form>
-            </div>
+          {% elif state == 'next' %}
+          <div class="smeta">{{ _('Keyingi bosqich') }}{% if s.stage_machines %} · <strong>{% for m in s.stage_machines %}{{ _(m) }}{% if not loop.last %} / {% endif %}{% endfor %}</strong>{% endif %}</div>
+          <div class="box-next">
+            <form method="post" action="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">
+              {{ csrf() }}<button class="b b-line">▶ {{ _('Hozir boshlash') }}</button>
+            </form>
+            <a class="b b-line" href="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Boshqa vaqt') }}</a>
+          </div>
           {% elif not order.completed_at %}
-            <div class="d-flex flex-column align-items-stretch gap-2">
-              <form method="post" action="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-primary btn-tap px-4">Boshlash</button>
-              </form>
-              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">Boshqa vaqt</a>
-            </div>
+          <div class="smeta"><a class="linkbtn" href="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Boshlash') }}</a></div>
           {% endif %}
         </div>
       </li>
       {% endfor %}
     </ol>
     {% if not order.completed_at %}
-    <p class="small text-secondary text-center mt-3">Oxirgi bosqich tugaganda buyurtma oʻzi «Tayyor» boʻladi.</p>
+    <p class="note">{{ _('Oxirgi bosqich tugaganda buyurtma oʻzi «Tayyor» boʻladi.') }}</p>
     {% endif %}
-  </div>
+  </section>
 
-  <div class="col-12 col-lg-4">
-    <div class="card">
-      <div class="card-body small d-grid gap-1">
-        <div><strong>Qabul qilingan:</strong> {{ order.received_at.strftime('%d.%m.%Y %H:%M') }}</div>
-        <div><strong>Vaʼda sanasi:</strong> {{ order.promised_date.strftime('%d.%m.%Y') if order.promised_date else '—' }}</div>
-        <div><strong>Qabul paytida ochiq buyurtmalar:</strong> {{ order.open_orders_at_receipt }}</div>
-        <div><strong>Kiritgan:</strong> {{ order.entered_by }}, {{ order.created_at.strftime('%d.%m.%Y %H:%M') }}</div>
-      </div>
-    </div>
-    {% if g.user.role == 'owner' %}
-    <form method="post" action="{{ url_for('main.delete_order', order_id=order.order_id) }}" class="mt-3"
-          onsubmit="return confirm('Buyurtma va uning barcha bosqichlari oʻchiriladi. Davom etasizmi?');">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn btn-outline-danger w-100">Buyurtmani oʻchirish</button>
-    </form>
+  <div class="side-col">
+    {% if order.completed_at %}
+    <section class="card ok-card urgent">
+      <h2 class="card-title">{{ _('Buyurtma tayyor') }}</h2>
+      <div>{{ order.completed_at.strftime('%d.%m.%Y %H:%M') }} · {{ _('{n} kunda', n='%.1f'|format(days_so_far)) }}</div>
+    </section>
+    {% elif not order.material_in_stock and not order.material_received_at %}
+    <section class="card warn-card urgent">
+      <h2 class="card-title">{{ _('Xomashyo kutilmoqda') }}</h2>
+      <form method="post" action="{{ url_for('main.material_arrived', order_id=order.order_id) }}">
+        {{ csrf() }}
+        <label class="fl" for="material_received_at" style="font-size:.9rem">{{ _('Xomashyo qachon keldi?') }}</label>
+        <input id="material_received_at" name="material_received_at" type="datetime-local" class="inp" required value="{{ now_str }}">
+        <button class="b b-main b-wide" style="margin-top:10px">{{ _('Xomashyo keldi') }}</button>
+      </form>
+    </section>
     {% endif %}
+    {% if promise %}
+    <section class="card {% if promise[0] == 'red' %}alert-card{% endif %} urgent">
+      <h2 class="card-title">{{ _('Muddat') }}</h2>
+      <div>{{ _('Mijozga vaʼda') }}: <b class="{% if promise[0] == 'red' %}hot{% endif %}">{{ order.promised_date.strftime('%d.%m.%Y') }}</b></div>
+      <div class="sub">{{ _('Yana {n} ta bosqich qoldi', n=route|length - done) }}</div>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Maʼlumotlar') }}</h2>
+      <div class="rows">
+        <div class="info"><span>{{ _('Qabul qilindi') }}</span><b>{{ order.received_at.strftime('%d.%m.%Y %H:%M') }}</b></div>
+        <div class="info"><span>{{ _('Quti turi') }}</span><b>{{ _(order.box_type) }}</b></div>
+        <div class="info"><span>{{ _('Soni') }}</span><b>{{ order.quantity }} {{ _('dona') }}</b></div>
+        {% if order.box_code in ['OFFSET', 'MICRO'] %}<div class="info"><span>{{ _('Pardoz') }}</span><b>{{ finishing_label }}</b></div>{% endif %}
+        <div class="info"><span>{{ _('Yelimlanadi') }}</span><b>{{ _('Ha') if order.glued else _('Yoʻq') }}</b></div>
+        <div class="info"><span>{{ _('Xomashyo') }}</span><b>
+          {% if order.material_in_stock %}{{ _('Omborda bor edi') }}
+          {% elif order.material_received_at %}{{ _('Keldi: {time}', time=order.material_received_at.strftime('%d.%m %H:%M')) }}
+          {% else %}{{ _('Kutilmoqda') }}{% endif %}</b></div>
+        {% if order.promised_date and not promise %}<div class="info"><span>{{ _('Vaʼda sanasi') }}</span><b>{{ order.promised_date.strftime('%d.%m.%Y') }}</b></div>{% endif %}
+        <div class="info"><span>{{ _('Kiritgan') }}</span><b>{{ order.entered_by }}</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Tayyor boʻlgunicha') if order.completed_at else _('Hozircha') }}</h2>
+      <div class="mini two">
+        <div><span>{{ _('Oʻtgan vaqt') }}</span><b>{{ _('{n} kun', n='%.1f'|format(days_so_far)) }}</b></div>
+        <div><span>{{ _('Brak') }}</span><b>{{ defective }} {{ _('dona') }}</b></div>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

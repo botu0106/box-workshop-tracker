@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, duration %}
+{% block title %}{{ _('Bosh sahifa') }}{% endblock %}
+{% block content %}
+{% call page_header(_('Bosh sahifa'), long_date(now) ~ ' · ' ~ now.strftime('%H:%M')) %}
+  <a class="b b-main" href="{{ url_for('main.new_order') }}">+ {{ _('Buyurtma qoʻshish') }}</a>
+{% endcall %}
+
+<section class="kpis" aria-label="{{ _('Asosiy koʻrsatkichlar') }}">
+  <a class="kpi" href="{{ url_for('main.list_orders') }}">
+    <div class="label">{{ _('Jarayonda') }}</div>
+    <div class="value">{{ kpi.open }} <small>{{ _('buyurtma') }}</small></div>
+  </a>
+  <div class="kpi">
+    <div class="label">{{ _('Bugun tayyor') }}</div>
+    <div class="value">{{ kpi.done_today.n }} <small>· {{ '{:,}'.format(kpi.done_today.boxes).replace(',', ' ') }} {{ _('dona') }}</small></div>
+  </div>
+  <div class="kpi {% if kpi.due %}alert{% endif %}">
+    <div class="label">{{ _('Muddati yaqin') }}</div>
+    <div class="value">{{ kpi.due }}</div>
+  </div>
+  <div class="kpi {% if kpi.waiting %}warn{% endif %}">
+    <div class="label">{{ _('Xomashyo kutilmoqda') }}</div>
+    <div class="value">{{ kpi.waiting }}</div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <div>
+    <section class="card">
+      <h2 class="card-title">{{ _('Hozir stanoklarda') }}</h2>
+      {% if machines %}
+      <div class="rows">
+        {% for m in machines %}
+        <div class="row-flex {% if not m.order_id %}idle-row{% endif %}">
+          <div class="grow">
+            <b {% if not m.order_id %}class="muted"{% endif %}><span class="dot {% if not m.order_id %}off{% endif %}"></span>{{ _(m.title) }}</b>
+            <div class="sub">
+              {% if m.order_id %}
+                <a href="{{ url_for('main.order_detail', order_id=m.order_id) }}">№ {{ m.order_code }}</a> · {{ _(m.stage_name) }}
+              {% elif m.last_finished %}
+                {{ _('Oxirgi ish: {time} da tugadi', time=m.last_finished.strftime('%d.%m %H:%M')) }}
+              {% else %}
+                {{ _('Hali ishlatilmagan') }}
+              {% endif %}
+            </div>
+          </div>
+          {% if m.order_id %}
+            <b class="nowrap" data-since="{{ m.started_at.isoformat() }}">…</b>
+          {% else %}
+            <span class="muted nowrap">{{ _('boʻsh') }}</span>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% set idle = machines|rejectattr('order_id')|list %}
+        {% if idle %}<p class="sub idle-summary">{{ _('Yana {n} ta stanok boʻsh', n=idle|length) }}</p>{% endif %}
+      </div>
+      {% else %}
+      <p class="empty">{{ _('Stanoklar roʻyxati boʻsh.') }}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Oxirgi harakatlar') }}</h2>
+      {% include "_feed.html" %}
+    </section>
+  </div>
+
+  <div class="first-on-phone">
+    <section class="card">
+      <h2 class="card-title">{{ _('Diqqat talab qiladi') }}</h2>
+      {% if attention %}
+      <div class="rows">
+        {% for c in attention %}
+        {% set wait = waiting_days(c) %}
+        <a class="row-flex" style="text-decoration:none" href="{{ url_for('main.order_detail', order_id=c.order_id) }}">
+          {% if c.flags and c.flags[0][0] == 'red' %}
+            {% set days_left = (c.promised_date - now.date()).days %}
+            <span class="tag red">{{ _('Kechikdi') if days_left < 0 else (_('Bugun') if days_left == 0 else _('Ertaga')) }}</span>
+            <div class="grow"><b>№ {{ c.order_code }}</b>
+              <div class="sub">{{ _('Vaʼda: {date}', date=c.promised_date.strftime('%d.%m')) }} · {{ _('{done}/{total} bosqich', done=c.done, total=c.total) }}</div></div>
+          {% else %}
+            <span class="tag yellow">{{ _('Xomashyo') }}</span>
+            <div class="grow"><b>№ {{ c.order_code }}</b>
+              <div class="sub">{{ _('{n} kundan beri xomashyo kutmoqda', n=wait) }}</div></div>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">{{ _('Hammasi joyida: muddati yaqin yoki xomashyo kutayotgan buyurtma yoʻq.') }}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Shu hafta') }} <a href="{{ url_for('dashboard.show', period=7) }}">{{ _('Hisobot') }} →</a></h2>
+      <div class="mini">
+        <div><span>{{ _('Tayyor') }}</span><b>{{ week.orders }}</b></div>
+        <div><span>{{ _('Qutilar') }}</span><b>{{ '{:,}'.format(week.good).replace(',', ' ') }}</b></div>
+        <div><span>{{ _('Brak') }}</span><b>{{ week.defect_pct ~ '%' if week.defect_pct is not none else '—' }}</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Yaqinda tayyor boʻlgan') }} <a href="{{ url_for('main.list_orders', tab='done') }}">{{ _('Hammasi') }} →</a></h2>
+      {% if recent_done %}
+      <div class="rows">
+        {% for c in recent_done %}
+        <a class="row-flex" style="text-decoration:none" href="{{ url_for('main.order_detail', order_id=c.order_id) }}">
+          <span class="tag green">{{ _('Tayyor') }}</span>
+          <div class="grow"><b>№ {{ c.order_code }}</b>
+            <div class="sub">{{ c.completed_at.strftime('%d.%m %H:%M') }} · {{ c.quantity }} {{ _('dona') }} · {{ _('{n} kunda', n='%.1f'|format(c.lead_days)) }}</div></div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">{{ _('Hali tayyor buyurtma yoʻq.') }}</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

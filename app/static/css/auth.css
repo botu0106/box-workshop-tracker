@@ -1,0 +1,181 @@
+/* Sign-in and sign-up pages: cardboard on the left, form on the right */
+
+.auth {
+  display: grid;
+  grid-template-columns: min(50vw, 39.2vh + 100vh * 688 / 1440) 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Measured from the Figma frame: the picture keeps its own proportions at full screen
+   height and starts 39.2% of the height from the left; the plain part of the same
+   picture fills the strip to its left */
+.auth-cardboard {
+  position: relative;
+}
+.auth-cardboard::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(39.2vh + 100vh * 688 / 1440);
+  background:
+    url("../img/cardboard-edge.webp") 39.2vh 0 / auto 100% no-repeat,
+    url("../img/cardboard-flat.webp") 0 0 / calc(39.2vh + 4vh) 100% no-repeat;
+}
+
+.auth-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 40px 40px;
+}
+
+.auth-logo { align-self: flex-end; display: block; }
+.auth-logo img { width: 230px; height: auto; display: block; }
+
+.auth-box {
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  padding: 24px 0;
+}
+
+.auth-box h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.auth-sub {
+  margin: 6px 0 22px;
+  text-align: center;
+  font-size: 0.98rem;
+}
+
+.field { position: relative; margin-bottom: 14px; }
+
+.field input {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+}
+.field input::placeholder { color: #a08b7c; }
+.field input:focus { outline: none; border-color: var(--orange); box-shadow: 0 0 0 3px rgba(242, 107, 29, 0.2); }
+.field input[aria-invalid="true"] { border-color: var(--danger); }
+.field.has-eye input { padding-right: 52px; }
+
+.eye {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 46px;
+  height: 50px;
+  border: 0;
+  background: none;
+  color: #8f7a6b;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.eye:hover, .eye:focus-visible { color: var(--ink); }
+.eye svg { width: 26px; height: 26px; }
+.eye .eye-off { display: none; }
+.eye[aria-pressed="true"] .eye-on { display: none; }
+.eye[aria-pressed="true"] .eye-off { display: block; }
+
+/* The rule under a field shows only while the user is typing in that field */
+.hint {
+  display: none;
+  margin: 6px 2px 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+.field:focus-within .hint { display: block; }
+
+.btn {
+  display: block;
+  width: 100%;
+  height: 50px;
+  margin-top: 4px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 46px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-main { border: 2px solid var(--orange); background: var(--orange); color: #fff; }
+.btn-main:hover, .btn-main:focus-visible { background: var(--orange-dark); border-color: var(--orange-dark); }
+.btn-second { margin-top: 14px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; }
+.btn-second:hover, .btn-second:focus-visible { background: #ebe5da; }
+.btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* Notifications: top right corner, under the logo, like phone notifications */
+.toasts {
+  position: absolute;
+  top: 100px;
+  right: 40px;
+  z-index: 10;
+  display: grid;
+  gap: 10px;
+  width: min(360px, calc(100% - 32px));
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 12px 14px 16px;
+  border-radius: 10px;
+  border-left: 5px solid var(--danger);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(43, 26, 16, 0.16);
+  font-size: 0.97rem;
+  line-height: 1.35;
+  animation: toast-in 0.25s ease-out;
+}
+.toast-success { border-left-color: var(--success); }
+.toast p { margin: 0; flex: 1; }
+.toast.hide { opacity: 0; transform: translateX(20px); transition: 0.3s ease; }
+
+.toast-close {
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Phones: no cardboard, logo on top in the middle, form full width */
+@media (max-width: 768px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-cardboard { display: none; }
+  .auth-panel { padding: 24px 22px 32px; }
+  .auth-logo { align-self: center; }
+  .auth-logo img { width: 200px; }
+  .auth-box { margin: 36px auto auto; }
+  .auth-box h1 { font-size: 1.7rem; }
+  .toasts { top: 12px; right: 16px; left: 16px; width: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}

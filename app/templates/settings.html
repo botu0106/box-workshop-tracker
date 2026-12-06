@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, csrf %}
+{% block title %}{{ _('Sozlamalar') }}{% endblock %}
+{% block content %}
+{{ page_header(_('Sozlamalar'), _('Oʻzgarishlar darhol saqlanadi')) }}
+<form method="post" id="settings-form" style="max-width:780px">
+  {{ csrf() }}
+  <section class="card">
+    <h2 class="card-title">{{ _('Mavzu') }} <span class="saved" id="saved" role="status">✓ {{ _('Saqlandi') }}</span></h2>
+    <p class="note" style="margin:-8px 0 14px">{{ _('Kun, tun yoki qurilma sozlamasiga qarab avtomatik') }}</p>
+    <div class="opts">
+      {% for value, label in [('light', _('Kun')), ('dark', _('Tun')), ('auto', _('Avto'))] %}
+      <label class="opt"><input type="radio" name="theme" value="{{ value }}" {% if g.user.theme == value %}checked{% endif %}>
+        <span class="box">
+          {% if value == 'auto' %}<span class="pv auto"></span>
+          {% else %}<span class="pv {{ value }}"><span class="s"><i></i><i></i><i></i></span><span class="m"><b></b><i></i></span></span>{% endif %}
+          <span class="t"><span class="radio"></span>{{ label }}</span>
+        </span></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">{{ _('Til') }}</h2>
+    <div class="opts two">
+      {% for value, label in [('uz', 'Oʻzbekcha'), ('en', 'English')] %}
+      <label class="opt"><input type="radio" name="language" value="{{ value }}" {% if g.user.language == value %}checked{% endif %}>
+        <span class="box lang"><span class="code">{{ value|upper }}</span><b>{{ label }}</b><span class="radio"></span></span></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card desk-only">
+    <h2 class="card-title">{{ _('Koʻrinish') }}</h2>
+    <label class="switch-row"><span>{{ _('Menyuni yigʻilgan holda ochish') }}<small>{{ _('Chap menyu faqat belgilar bilan koʻrinadi') }}</small></span>
+      <span class="switch"><input type="checkbox" name="menu_collapsed" {% if g.user.menu_collapsed %}checked{% endif %}><span></span></span></label>
+    <label class="switch-row"><span>{{ _('Ixcham kartochkalar') }}<small>{{ _('Buyurtmalar roʻyxatida koʻproq buyurtma sigʻadi') }}</small></span>
+      <span class="switch"><input type="checkbox" name="compact_cards" {% if g.user.compact_cards %}checked{% endif %}><span></span></span></label>
+  </section>
+  <noscript><button class="b b-main">{{ _('Saqlash') }}</button></noscript>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Every change is saved at once; language changes reload the page in the new language
+  (function () {
+    const form = document.getElementById("settings-form");
+    const saved = document.getElementById("saved");
+    const root = document.documentElement;
+    form.addEventListener("change", function (event) {
+      const input = event.target;
+      const value = input.type === "checkbox" ? (input.checked ? "on" : "off") : input.value;
+      if (input.name === "theme") root.dataset.theme = value;
+      if (input.name === "menu_collapsed") root.classList.toggle("menu-collapsed", input.checked);
+      if (input.name === "compact_cards") document.querySelector(".content").classList.toggle("compact", input.checked);
+      window.saveSetting(input.name, value).then(function () {
+        if (input.name === "language") { window.location.reload(); return; }
+        saved.classList.add("show");
+        setTimeout(function () { saved.classList.remove("show"); }, 1600);
+      });
+    });
+  })();
+</script>
+{% endblock %}

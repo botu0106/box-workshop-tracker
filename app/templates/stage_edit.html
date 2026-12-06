@@ -1,87 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Bosqichni tahrirlash{% endblock %}
-
-{% macro err(name) %}
-  {% if errors.get(name) %}<div class="text-danger small">{{ errors[name] }}</div>{% endif %}
-{% endmacro %}
-
+{% from "_ui.html" import page_header, err, invalid, csrf %}
+{% block html_class %}no-tabbar{% endblock %}
+{% block title %}{{ _('Bosqichni tahrirlash') }}{% endblock %}
 {% block content %}
-<a class="btn btn-outline-secondary mb-3" href="{{ url_for('main.order_detail', order_id=stage.order_id) }}">← Buyurtmaga qaytish</a>
-<h1 class="h3 mb-1">Bosqichni tahrirlash: {{ stage.stage_name }}</h1>
-<p class="text-muted mb-3">
-  Buyurtma {{ stage.order_code }} · dastlab kiritgan: {{ stage.entered_by }},
-  {{ stage.created_at.strftime('%d.%m.%Y %H:%M') }}
-</p>
-
-<form method="post" class="row g-3">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-  <div class="col-12 col-md-6">
-    <label class="form-label">Stanok</label>
-    {% if machines_for_stage %}
-      <select name="machine_id" class="form-select">
+{{ page_header(_('Bosqichni tahrirlash') ~ ': ' ~ _(stage.stage_name),
+               _('Buyurtma № {code}', code=stage.order_code) ~ ' · ' ~ _('dastlab kiritgan: {who}, {time}', who=stage.entered_by, time=stage.created_at.strftime('%d.%m.%Y %H:%M')),
+               url_for('main.order_detail', order_id=stage.order_id), _('Buyurtmaga qaytish')) }}
+<form method="post" class="card form-card" novalidate>
+  {{ csrf() }}
+  <div class="grid-2b">
+    <div class="fsec">
+      <label class="fl" for="machine_id">{{ _('Stanok') }}</label>
+      {% if machines_for_stage %}
+      <select id="machine_id" name="machine_id" class="inp" {{ invalid(errors, 'machine_id') }}>
         <option value="">—</option>
         {% for m in machines_for_stage %}
-          <option value="{{ m.machine_id }}"
-            {% if form.get('machine_id') == m.machine_id|string %}selected{% endif %}>
-            {{ m.code }} – {{ m.machine_type }}
-          </option>
+        <option value="{{ m.machine_id }}" {% if form.get('machine_id') == m.machine_id|string %}selected{% endif %}>{{ _(m.machine_type) }}</option>
         {% endfor %}
       </select>
-    {% else %}
+      {% else %}
       <input type="hidden" name="machine_id" value="">
-      <div class="form-text">Bu bosqichda stanok ishlatilmaydi.</div>
-    {% endif %}
-    {{ err('machine_id') }}
+      <div class="help">{{ _('Bu bosqichda stanok ishlatilmaydi.') }}</div>
+      {% endif %}
+      {{ err(errors, 'machine_id') }}
+    </div>
+    <div class="fsec">
+      <label class="fl" for="operators">{{ _('Operatorlar soni') }}</label>
+      <input id="operators" name="operators" type="text" inputmode="numeric" pattern="[0-9]*" class="inp"
+             placeholder="1 – 20" value="{{ form.get('operators', '') }}" {{ invalid(errors, 'operators') }}>
+      {{ err(errors, 'operators') }}
+    </div>
+    <div class="fsec">
+      <label class="fl" for="started_at">{{ _('Boshlangan vaqt') }}</label>
+      <input id="started_at" name="started_at" type="datetime-local" class="inp" required
+             value="{{ form.get('started_at', '') }}" {{ invalid(errors, 'started_at') }}>
+      {{ err(errors, 'started_at') }}
+    </div>
+    <div class="fsec">
+      <label class="fl" for="finished_at">{{ _('Tugagan vaqt') }}</label>
+      <input id="finished_at" name="finished_at" type="datetime-local" class="inp"
+             value="{{ form.get('finished_at', '') }}" {{ invalid(errors, 'finished_at') }}>
+      {{ err(errors, 'finished_at') }}
+    </div>
+    <div class="fsec">
+      <label class="fl" for="boxes_completed">{{ _('Tayyor qutilar') }}</label>
+      <input id="boxes_completed" name="boxes_completed" type="text" inputmode="numeric" class="inp"
+             value="{{ form.get('boxes_completed', '') }}" {{ invalid(errors, 'boxes_completed') }}>
+      {{ err(errors, 'boxes_completed') }}
+    </div>
+    <div class="fsec">
+      <label class="fl" for="boxes_defective">{{ _('Brak qutilar') }}</label>
+      <input id="boxes_defective" name="boxes_defective" type="text" inputmode="numeric" class="inp"
+             value="{{ form.get('boxes_defective', '') }}" {{ invalid(errors, 'boxes_defective') }}>
+      {{ err(errors, 'boxes_defective') }}
+    </div>
   </div>
-
-  <div class="col-12 col-md-6">
-    <label class="form-label">Operatorlar soni</label>
-    <input name="operators" type="text" inputmode="numeric" pattern="[0-9]*" class="form-control"
-           placeholder="1 – 20" value="{{ form.get('operators', '') }}">
-    {{ err('operators') }}
-  </div>
-
-  <div class="col-12 col-md-6">
-    <label class="form-label">Boshlangan vaqt</label>
-    <input name="started_at" type="datetime-local" class="form-control" required
-           value="{{ form.get('started_at', '') }}">
-    {{ err('started_at') }}
-  </div>
-
-  <div class="col-12 col-md-6">
-    <label class="form-label">Tugagan vaqt</label>
-    <input name="finished_at" type="datetime-local" class="form-control"
-           value="{{ form.get('finished_at', '') }}">
-    {{ err('finished_at') }}
-  </div>
-
-  <div class="col-6 col-md-3">
-    <label class="form-label">Tayyor qutilar</label>
-    <input name="boxes_completed" type="number" min="0" class="form-control"
-           value="{{ form.get('boxes_completed', '') }}">
-    {{ err('boxes_completed') }}
-  </div>
-
-  <div class="col-6 col-md-3">
-    <label class="form-label">Brak qutilar</label>
-    <input name="boxes_defective" type="number" min="0" class="form-control"
-           value="{{ form.get('boxes_defective', '') }}">
-    {{ err('boxes_defective') }}
-  </div>
-
-  <div class="col-12 col-md-6">
-    <label class="form-label">Kiritish usuli</label>
-    <select name="entry_mode" class="form-select">
-      <option value="realtime" {% if form.get('entry_mode') != 'end_of_day' %}selected{% endif %}>Jarayonda kiritildi</option>
-      <option value="end_of_day" {% if form.get('entry_mode') == 'end_of_day' %}selected{% endif %}>Keyinroq kiritildi (kun oxirida)</option>
+  <div class="fsec">
+    <label class="fl" for="entry_mode">{{ _('Kiritish usuli') }}</label>
+    <select id="entry_mode" name="entry_mode" class="inp">
+      <option value="realtime" {% if form.get('entry_mode') != 'end_of_day' %}selected{% endif %}>{{ _('Jarayonda kiritildi') }}</option>
+      <option value="end_of_day" {% if form.get('entry_mode') == 'end_of_day' %}selected{% endif %}>{{ _('Keyinroq kiritildi (kun oxirida)') }}</option>
     </select>
-    {{ err('entry_mode') }}
+    {{ err(errors, 'entry_mode') }}
   </div>
-
-  <div class="col-12 d-flex gap-2">
-    <button class="btn btn-primary">Oʻzgarishlarni saqlash</button>
-    <a class="btn btn-outline-secondary" href="{{ url_for('main.order_detail', order_id=stage.order_id) }}">Bekor qilish</a>
+  <div class="factions">
+    <a class="b b-line" href="{{ url_for('main.order_detail', order_id=stage.order_id) }}">{{ _('Bekor qilish') }}</a>
+    <button class="b b-main">{{ _('Saqlash') }}</button>
   </div>
 </form>
 {% endblock %}

@@ -3,7 +3,8 @@ from datetime import timedelta
 import psycopg2
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, g
 
-from . import services
+from . import activity, services
+from .i18n import t
 from .auth import login_required, owner_required
 from .db import get_db
 from .services import ORDER_SELECT
@@ -66,7 +67,10 @@ def get_route(order):
         SELECT s.stage_id, s.code, s.name, r.position,
                se.stage_event_id, se.started_at, se.finished_at,
                se.boxes_completed, se.boxes_defective, se.operators,
-               m.code AS machine_code
+               m.code AS machine_code, m.machine_type,
+               (SELECT array_agg(m2.machine_type ORDER BY m2.code)
+                  FROM stage_machines sm2 JOIN machines m2 ON m2.machine_id = sm2.machine_id
+                 WHERE sm2.stage_id = s.stage_id) AS stage_machines
         FROM box_type_routes r
         JOIN stages s ON s.stage_id = r.stage_id
         LEFT JOIN stage_events se ON se.stage_id = r.stage_id AND se.order_id = %s
@@ -80,6 +84,24 @@ def get_route(order):
     if not order["glued"]:
         skipped.add("GLUING")
     return [stage for stage in cur.fetchall() if stage["code"] not in skipped]
+
+
+def routes_by_type():
+    """Stage names of every box type in workshop order, for the live preview in the order form."""
+    cur = get_db().cursor()
+    cur.execute(
+        """
+        SELECT b.code AS box_code, s.code, s.name
+        FROM box_type_routes r
+        JOIN box_types b ON b.box_type_id = r.box_type_id
+        JOIN stages s ON s.stage_id = r.stage_id
+        ORDER BY b.code, r.position;
+        """
+    )
+    routes = {}
+    for row in cur.fetchall():
+        routes.setdefault(row["box_code"], []).append({"code": row["code"], "name": t(row["name"])})
+    return routes
 
 
 def glue_locked(order):
@@ -143,85 +165,174 @@ def health():
 
 @bp.route("/")
 def index():
-    return redirect(url_for("main.list_orders"))
+    """Public home page; signed-in users go straight to the overview."""
+    if g.user:
+        return redirect(url_for("main.overview"))
+    return render_template("home.html")
+
+
+# ---------- Order cards (list and overview) ----------
+
+def promise_flag(order, today):
+    """How urgent the promised date is: (css class, text) or None."""
+    if not order["promised_date"] or order["completed_at"]:
+        return None
+    days = (order["promised_date"] - today).days
+    if days < 0:
+        return ("red", t("Muddat oʻtdi · {date}", date=order["promised_date"].strftime("%d.%m")))
+    if days == 0:
+        return ("red", t("Muddat: bugun"))
+    if days == 1:
+        return ("red", t("Muddat: ertaga"))
+    return ("gray", t("Muddat: {date}", date=order["promised_date"].strftime("%d.%m")))
+
+
+def waiting_days(order, now):
+    """Days an order has waited for its material, or None if it is not waiting."""
+    if order["material_in_stock"] or order["material_received_at"] or order["completed_at"]:
+        return None
+    return max(0, (now - to_local(order["received_at"])).days)
+
+
+def order_card(order, now=None):
+    """An order with what the list and overview show about its progress."""
+    now = now or local_now()
+    route = get_route(order)
+    done = sum(1 for stage in route if stage["finished_at"])
+    flags = []
+    flag = promise_flag(order, now.date())
+    if flag:
+        flags.append(flag)
+    wait = waiting_days(order, now)
+    if wait is not None:
+        flags.append(("yellow", t("Xomashyo kutilmoqda · {n} kun", n=wait)))
+    card = {
+        **order,
+        "total": len(route),
+        "done": done,
+        "percent": round(100 * done / len(route)) if route else 0,
+        "started": any(stage["started_at"] for stage in route),
+        "next_up": next((stage["name"] for stage in route if not stage["finished_at"]), None),
+        "flags": flags,
+    }
+    if order["completed_at"]:
+        card["lead_days"] = (order["completed_at"] - order["received_at"]).total_seconds() / 86400
+    return card
+
+
+# ---------- Overview ----------
+
+@bp.route("/home")
+@login_required
+def overview():
+    now = local_now()
+    today = now.date()
+    cur = get_db().cursor()
+    cur.execute(ORDER_SELECT + " WHERE o.completed_at IS NULL ORDER BY o.received_at;")
+    open_cards = [order_card(o, now) for o in cur.fetchall()]
+
+    cur.execute(
+        """
+        SELECT COUNT(*) AS n, COALESCE(SUM(quantity), 0) AS boxes FROM orders
+        WHERE (completed_at AT TIME ZONE 'Asia/Tashkent')::date = %s;
+        """,
+        (today,),
+    )
+    done_today = cur.fetchone()
+
+    cur.execute(
+        """
+        SELECT COUNT(DISTINCT o.order_id) AS orders,
+               COALESCE(SUM(o.quantity), 0) AS boxes,
+               COALESCE(SUM(d.defective), 0) AS defective
+        FROM orders o
+        LEFT JOIN (SELECT order_id, SUM(boxes_defective) AS defective
+                   FROM stage_events GROUP BY order_id) d USING (order_id)
+        WHERE o.completed_at >= now() - INTERVAL '7 days';
+        """
+    )
+    week = cur.fetchone()
+    week["good"] = max(0, week["boxes"] - week["defective"])
+    week["defect_pct"] = round(100 * week["defective"] / week["boxes"], 1) if week["boxes"] else None
+
+    cur.execute(ORDER_SELECT + " WHERE o.completed_at IS NOT NULL ORDER BY o.completed_at DESC LIMIT 3;")
+    recent_done = [order_card(o, now) for o in cur.fetchall()]
+
+    due = [c for c in open_cards if c["promised_date"] and (c["promised_date"] - today).days <= 1]
+    waiting = [c for c in open_cards if waiting_days(c, now) is not None]
+    attention = sorted(due, key=lambda c: c["promised_date"]) + [c for c in waiting if c not in due]
+
+    return render_template(
+        "overview.html",
+        now=now,
+        kpi={"open": len(open_cards), "done_today": done_today, "due": len(due), "waiting": len(waiting)},
+        machines=activity.machines_now(),
+        attention=attention,
+        week=week,
+        recent_done=recent_done,
+        feed=activity.recent(limit=6),
+        waiting_days=lambda c: waiting_days(c, now),
+    )
 
 
 # ---------- Orders ----------
 
+LIST_PAGE_SIZE = 30
+
+
 @bp.route("/orders")
 @login_required
 def list_orders():
-    cur = get_db().cursor()
-    cur.execute(ORDER_SELECT + " WHERE o.completed_at IS NULL ORDER BY o.received_at;")
-    open_rows = cur.fetchall()
-    cur.execute(
-        ORDER_SELECT
-        + " WHERE o.completed_at >= now() - INTERVAL '3 days' ORDER BY o.completed_at DESC;"
-    )
-    recent = cur.fetchall()
-
-    open_orders = []
-    for order in open_rows:
-        route = get_route(order)
-        done = sum(1 for stage in route if stage["finished_at"])
-        open_orders.append({
-            **order,
-            "total": len(route),
-            "done": done,
-            "percent": round(100 * done / len(route)) if route else 0,
-            "running": [s["name"] for s in route if s["started_at"] and not s["finished_at"]],
-            "next_up": next((s["name"] for s in route if not s["started_at"]), None),
-        })
-
-    return render_template("orders.html", open_orders=open_orders, recent=recent)
-
-
-DONE_PAGE_SIZE = 30
-
-
-@bp.route("/orders/done")
-@login_required
-def done_orders():
-    """All completed orders, newest first, with search by number and a month filter."""
+    """Orders in work (default), completed orders or all orders, with search by number."""
+    tab = request.args.get("tab", "open")
+    if tab not in ("open", "done", "all"):
+        tab = "open"
     query = (request.args.get("q") or "").strip()
-    month = (request.args.get("month") or "").strip()
     try:
         page = max(1, int(request.args.get("page", 1)))
     except ValueError:
         page = 1
 
-    conditions, params = ["o.completed_at IS NOT NULL"], []
+    search, params = "", []
     if query:
-        conditions.append("o.order_code ILIKE %s")
+        search = " AND o.order_code ILIKE %s"
         params.append(f"%{query}%")
-    if len(month) == 7 and month[4] == "-" and month.replace("-", "").isdigit():
-        conditions.append("to_char(o.completed_at, 'YYYY-MM') = %s")
-        params.append(month)
-    else:
-        month = ""
-    where = " WHERE " + " AND ".join(conditions)
+    status = {"open": " AND o.completed_at IS NULL", "done": " AND o.completed_at IS NOT NULL", "all": ""}[tab]
+    order_by = {
+        "open": " ORDER BY o.received_at",
+        "done": " ORDER BY o.completed_at DESC",
+        "all": " ORDER BY o.received_at DESC",
+    }[tab]
 
     cur = get_db().cursor()
-    cur.execute("SELECT COUNT(*) AS n, COALESCE(SUM(o.quantity), 0) AS boxes FROM orders o" + where + ";", params)
-    totals = cur.fetchone()
     cur.execute(
-        ORDER_SELECT + where + " ORDER BY o.completed_at DESC LIMIT %s OFFSET %s;",
-        params + [DONE_PAGE_SIZE, (page - 1) * DONE_PAGE_SIZE],
+        """
+        SELECT COUNT(*) FILTER (WHERE o.completed_at IS NULL) AS open,
+               COUNT(*) FILTER (WHERE o.completed_at IS NOT NULL) AS done,
+               COUNT(*) AS all
+        FROM orders o WHERE TRUE""" + search + ";",
+        params,
     )
-    orders = cur.fetchall()
-    for order in orders:
-        order["lead_days"] = (order["completed_at"] - order["received_at"]).total_seconds() / 86400
-
+    counts = cur.fetchone()
+    total = counts[tab]
+    pages = max(1, -(-total // LIST_PAGE_SIZE))
+    page = min(page, pages)
     cur.execute(
-        "SELECT DISTINCT to_char(completed_at, 'YYYY-MM') AS m FROM orders "
-        "WHERE completed_at IS NOT NULL ORDER BY m DESC;"
+        ORDER_SELECT + " WHERE TRUE" + status + search + order_by + " LIMIT %s OFFSET %s;",
+        params + [LIST_PAGE_SIZE, (page - 1) * LIST_PAGE_SIZE],
     )
-    months = [row["m"] for row in cur.fetchall()]
-    pages = max(1, -(-totals["n"] // DONE_PAGE_SIZE))
+    now = local_now()
+    cards = [order_card(order, now) for order in cur.fetchall()]
     return render_template(
-        "orders_done.html", orders=orders, totals=totals, months=months,
-        q=query, month=month, page=min(page, pages), pages=pages,
+        "orders.html", cards=cards, counts=counts, tab=tab, q=query, page=page, pages=pages,
     )
+
+
+@bp.route("/orders/done")
+@login_required
+def done_orders():
+    """Old address of the completed orders list."""
+    return redirect(url_for("main.list_orders", tab="done", q=request.args.get("q") or None))
 
 
 @bp.route("/orders/new", methods=["GET", "POST"])
@@ -239,15 +350,16 @@ def new_order():
         if not errors:
             try:
                 new_id = services.create_order(data, source="web_form")
-                flash(f"№ {data['order_code']} buyurtma saqlandi.", "success")
+                flash(t("№ {code} buyurtma saqlandi.", code=data["order_code"]), "success")
                 return redirect(url_for("main.order_detail", order_id=new_id))
             except psycopg2.errors.UniqueViolation:
-                errors["order_code"] = "Bunday raqamli buyurtma allaqachon mavjud."
+                errors["order_code"] = t("Bunday raqamli buyurtma allaqachon mavjud.")
 
     finishing_codes = sorted(FINISHING_BOX_TYPES)
     return render_template(
         "order_form.html",
         box_types=box_types, finishing_codes=finishing_codes, errors=errors, form=form,
+        routes=routes_by_type(),
     )
 
 
@@ -255,11 +367,24 @@ def new_order():
 @login_required
 def order_detail(order_id):
     order = get_order(order_id)
+    route = get_route(order)
+    for stage in route:
+        stage["minutes"] = (
+            int((stage["finished_at"] - stage["started_at"]).total_seconds() // 60)
+            if stage["finished_at"] else None
+        )
+    now = local_now()
+    end = to_local(order["completed_at"]) if order["completed_at"] else now
     return render_template(
         "order_detail.html",
         order=order,
-        route=get_route(order),
-        finishing_label=FINISHING_LABELS[order["finishing"]],
+        route=route,
+        done=sum(1 for stage in route if stage["finished_at"]),
+        current=next((stage for stage in route if not stage["finished_at"]), None),
+        finishing_label=t(FINISHING_LABELS[order["finishing"]]),
+        promise=promise_flag(order, now.date()),
+        days_so_far=(end - to_local(order["received_at"])).total_seconds() / 86400,
+        defective=sum(stage["boxes_defective"] or 0 for stage in route),
         now_str=now_input(),
     )
 
@@ -270,7 +395,7 @@ def material_arrived(order_id):
     order = get_order(order_id)
     back = url_for("main.order_detail", order_id=order_id)
     if order["material_in_stock"] or order["material_received_at"]:
-        flash("Bu buyurtma uchun xomashyo allaqachon belgilangan.", "warning")
+        flash(t("Bu buyurtma uchun xomashyo allaqachon belgilangan."), "warning")
         return redirect(back)
 
     arrived, error = validate_material_arrival(request.form, to_local(order["received_at"]))
@@ -288,7 +413,7 @@ def material_arrived(order_id):
             (arrived, g.user["username"], order_id),
         )
     conn.commit()
-    flash("Xomashyo kelgani belgilandi.", "success")
+    flash(t("Xomashyo kelgani belgilandi."), "success")
     return redirect(back)
 
 
@@ -320,25 +445,26 @@ def edit_order(order_id):
         data, errors = validate_order(form, {b["box_type_id"] for b in box_types}, finishing_ids)
 
         if not errors and recorded["max_boxes"] and data["quantity"] < recorded["max_boxes"]:
-            errors["quantity"] = (
-                f"Soni bosqichlarda kiritilgan tayyor qutilardan ({recorded['max_boxes']}) kam boʻlishi mumkin emas."
+            errors["quantity"] = t(
+                "Soni bosqichlarda kiritilgan tayyor qutilardan ({n}) kam boʻlishi mumkin emas.",
+                n=recorded["max_boxes"],
             )
         if not errors and order["completed_at"] and data["received_at"] > to_local(order["completed_at"]):
-            errors["received_at"] = "Qabul qilingan vaqt buyurtma tayyor boʻlgan vaqtdan keyin boʻlishi mumkin emas."
+            errors["received_at"] = t("Qabul qilingan vaqt buyurtma tayyor boʻlgan vaqtdan keyin boʻlishi mumkin emas.")
 
         if not errors:
             try:
                 services.update_order(order_id, data)
-                flash("Buyurtma yangilandi.", "success")
+                flash(t("Buyurtma yangilandi."), "success")
                 # Turning gluing off may leave nothing more to do
                 updated = get_order(order_id)
                 if services.complete_if_all_finished(updated, get_route(updated), g.user["username"]):
-                    flash(f"№ {updated['order_code']} buyurtma tayyor!", "success")
+                    flash(t("№ {code} buyurtma tayyor!", code=updated["order_code"]), "success")
                 return redirect(url_for("main.order_detail", order_id=order_id))
             except psycopg2.errors.UniqueViolation:
-                errors["order_code"] = "Bunday raqamli buyurtma allaqachon mavjud."
+                errors["order_code"] = t("Bunday raqamli buyurtma allaqachon mavjud.")
             except psycopg2.IntegrityError:
-                flash("Maʼlumotlar bazasi bu oʻzgarishni qabul qilmadi. Qiymatlarni tekshiring.", "danger")
+                flash(t("Maʼlumotlar bazasi bu oʻzgarishni qabul qilmadi. Qiymatlarni tekshiring."), "danger")
     else:
         form = {
             "order_code": order["order_code"],
@@ -356,6 +482,7 @@ def edit_order(order_id):
         "order_form.html",
         box_types=box_types, finishing_codes=sorted(FINISHING_BOX_TYPES),
         errors=errors, form=form, editing=order, route_locked=route_locked, glue_locked=glue_fixed,
+        routes=routes_by_type(),
     )
 
 
@@ -364,7 +491,7 @@ def edit_order(order_id):
 def delete_order(order_id):
     order = get_order(order_id)
     services.delete_order(order_id)
-    flash(f"№ {order['order_code']} buyurtma oʻchirildi.", "success")
+    flash(t("№ {code} buyurtma oʻchirildi.", code=order["order_code"]), "success")
     return redirect(url_for("main.list_orders"))
 
 
@@ -374,7 +501,7 @@ def delete_stage_event(stage_event_id):
     order_id = services.delete_stage_event(stage_event_id)
     if order_id is None:
         abort(404)
-    flash("Bosqich yozuvi oʻchirildi.", "success")
+    flash(t("Bosqich yozuvi oʻchirildi."), "success")
     return redirect(url_for("main.order_detail", order_id=order_id))
 
 
@@ -394,7 +521,7 @@ def reopen_order(order_id):
         if cur.fetchone() is None:
             abort(404)
     conn.commit()
-    flash("Buyurtma qayta ochildi.", "success")
+    flash(t("Buyurtma qayta ochildi."), "success")
     return redirect(url_for("main.order_detail", order_id=order_id))
 
 
@@ -408,7 +535,7 @@ def start_stage(order_id, stage_id):
     back = url_for("main.order_detail", order_id=order_id)
 
     if order["completed_at"] or stage["started_at"]:
-        flash("Bu bosqich allaqachon boshlangan.", "warning")
+        flash(t("Bu bosqich allaqachon boshlangan."), "warning")
         return redirect(back)
 
     if request.method == "GET":
@@ -426,7 +553,7 @@ def start_stage(order_id, stage_id):
             entry_mode_for(started_at, now), g.user["username"], source="web_form",
         )
     except psycopg2.errors.UniqueViolation:
-        flash("Bu bosqich allaqachon boshlangan.", "warning")
+        flash(t("Bu bosqich allaqachon boshlangan."), "warning")
     return redirect(back)
 
 
@@ -438,7 +565,7 @@ def finish_stage(order_id, stage_id):
     back = url_for("main.order_detail", order_id=order_id)
 
     if not stage["started_at"] or stage["finished_at"]:
-        flash("Bu bosqichni hozir tugatib boʻlmaydi.", "warning")
+        flash(t("Bu bosqichni hozir tugatib boʻlmaydi."), "warning")
         return redirect(back)
 
     errors = {}
@@ -452,9 +579,9 @@ def finish_stage(order_id, stage_id):
         if not errors:
             services.finish_stage(stage["stage_event_id"], data, late=now - data["finished_at"] > LATE_ENTRY)
             if services.complete_if_all_finished(order, get_route(order), g.user["username"]):
-                flash(f"Barcha bosqichlar tugadi. № {order['order_code']} buyurtma tayyor!", "success")
+                flash(t("Barcha bosqichlar tugadi. № {code} buyurtma tayyor!", code=order["order_code"]), "success")
             else:
-                flash(f"{stage['name']}: tugatildi.", "success")
+                flash(t("{stage}: tugatildi.", stage=t(stage["name"])), "success")
             return redirect(back)
 
     return render_template(
@@ -527,11 +654,11 @@ def edit_stage_event(stage_event_id):
                         data,
                     )
                 conn.commit()
-                flash("Bosqich yangilandi.", "success")
+                flash(t("Bosqich yangilandi."), "success")
                 return redirect(url_for("main.order_detail", order_id=stage["order_id"]))
             except psycopg2.IntegrityError:
                 conn.rollback()
-                flash("Maʼlumotlar bazasi bu oʻzgarishni qabul qilmadi. Qiymatlarni tekshiring.", "danger")
+                flash(t("Maʼlumotlar bazasi bu oʻzgarishni qabul qilmadi. Qiymatlarni tekshiring."), "danger")
     else:
         form = {
             "machine_id": str(stage["machine_id"]) if stage["machine_id"] else "",

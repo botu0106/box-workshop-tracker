@@ -52,7 +52,11 @@ def create_app(test_config=None):
     from . import dashboard
     app.register_blueprint(dashboard.bp)
 
-    from . import security
+    from . import account
+    app.register_blueprint(account.bp)
+
+    from . import i18n, security
+    i18n.init_app(app)
     security.init_app(app)
 
     register_commands(app)

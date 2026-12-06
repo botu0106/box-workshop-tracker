@@ -6,7 +6,7 @@ has just entered shows up immediately.
 from datetime import timedelta
 
 import pandas as pd
-from flask import Blueprint, render_template, request
+from flask import Blueprint, jsonify, render_template, request
 
 from analysis import data, forecast
 
@@ -14,6 +14,7 @@ from . import charts
 from .auth import login_required
 from .db import get_db
 from .routes import FINISHING_BOX_TYPES, get_box_types
+from .i18n import month_name
 from .validation import local_now
 
 bp = Blueprint("dashboard", __name__)
@@ -35,47 +36,55 @@ def _bars(series, counts=None, digits=1):
     return rows
 
 
-def summarise(orders, stages, now):
-    open_orders = orders[~orders["completed"]]
-    done = orders[orders["completed"]]
-    week_ago = now - timedelta(days=7)
+PERIODS = (7, 30, 90)
+
+
+def _change(now_value, before_value):
+    """Difference with the previous period, or None when there is nothing to compare."""
+    if now_value is None or before_value is None:
+        return None
+    return round(now_value - before_value, 1)
+
+
+def _period_figures(orders, start, end):
+    done = orders[orders["completed"] & (orders["completed_at"] >= start) & (orders["completed_at"] < end)]
+    quantity = float(done["quantity"].sum())
+    return {
+        "completed": int(len(done)),
+        "median_lead_days": round(float(done["lead_days"].median()), 1) if len(done) else None,
+        "defect_pct": round(100 * float(done["boxes_defective"].sum()) / quantity, 1) if quantity else None,
+    }
+
+
+def summarise(orders, stages, now, days=30):
+    """Figures for the chosen period, each compared with the period just before it."""
+    start = now - timedelta(days=days)
+    current = _period_figures(orders, start, now + timedelta(minutes=1))
+    previous = _period_figures(orders, start - timedelta(days=days), start)
+
     plausible = stages[stages["finished_at"].notna() & stages["duration_plausible"]]
-    recent = plausible[plausible["started_at"] >= week_ago]
-
     stage_hours = plausible.groupby("stage")["duration_hours"]
-    defects = orders.dropna(subset=["defect_rate"]).groupby("box_type")["defect_rate"]
-    busy = recent.dropna(subset=["machine"]).groupby("machine")["duration_hours"].sum().sort_index()
-
-    # Promised today, tomorrow or already passed (orders without a promised date are skipped)
-    promised = pd.to_datetime(open_orders["promised_date"], errors="coerce")
-    at_risk = open_orders[promised.notna() & (promised <= pd.Timestamp(now.date() + timedelta(days=1)))]
-    waiting = open_orders[~open_orders["material_in_stock"] & open_orders["material_received_at"].isna()]
+    in_period = stages[stages["finished_at"].notna() & (stages["finished_at"] >= start)]
+    defects_by_stage = in_period.groupby("stage")["boxes_defective"].sum()
+    defects_by_stage = defects_by_stage[defects_by_stage > 0]
+    busy = (plausible[plausible["finished_at"] >= start]
+            .dropna(subset=["machine_name"]).groupby("machine_name")["duration_hours"].sum())
 
     return {
         "kpi": {
-            "open": int(len(open_orders)),
-            "completed_week": int((done["completed_at"] >= week_ago).sum()),
-            "median_lead_days": round(float(done["lead_days"].median()), 1) if len(done) else None,
-            "defect_pct": (
-                round(100 * float(orders["defect_rate"].mean()), 2)
-                if orders["defect_rate"].notna().any() else None
-            ),
-            "waiting_material": int(len(waiting)),
+            **current,
+            "completed_change": current["completed"] - previous["completed"],
+            "lead_change": _change(current["median_lead_days"], previous["median_lead_days"]),
+            "defect_change": _change(current["defect_pct"], previous["defect_pct"]),
+            "open": int((~orders["completed"]).sum()),
         },
         "stage_hours": _bars(stage_hours.mean().sort_values(ascending=False), stage_hours.count()),
-        "defects": _bars((100 * defects.mean()).sort_values(ascending=False), defects.count(), digits=2),
-        "busy": _bars(busy),
-        "at_risk": at_risk.sort_values("promised_date")[["order_id", "order_code", "promised_date"]]
-        .to_dict("records"),
-        "waiting": waiting[["order_id", "order_code", "received_at"]].to_dict("records"),
+        "defects": _bars(defects_by_stage.sort_values(ascending=False), digits=0),
+        "busy": _bars(busy.sort_values(ascending=False)),
         "late_entry_pct": (
             round(100 * float((stages["entry_mode"] == "end_of_day").mean()), 0) if len(stages) else None
         ),
     }
-
-
-MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun",
-          "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"]
 
 
 def production(orders, now, months=6, weeks=12):
@@ -101,7 +110,7 @@ def production(orders, now, months=6, weeks=12):
         defective=("boxes_defective", "sum"), good=("good", "sum"),
     ).reindex(month_keys, fill_value=0)
     monthly = [
-        {"label": f"{MONTHS[int(key[5:]) - 1]} {key[:4]}", **{k: int(v) for k, v in row.items()}}
+        {"label": f"{month_name(int(key[5:]))} {key[:4]}", **{k: int(v) for k, v in row.items()}}
         for key, row in by_month.iterrows()
     ]
 
@@ -160,28 +169,58 @@ def _forecast_input(args, box_types):
     }, form
 
 
+def _load():
+    tables = data.load_tables(get_db())
+    stages = data.build_stages(tables)
+    return data.build_orders(tables, stages), stages
+
+
+def _estimate(orders, new_order):
+    new_order["open_orders_at_receipt"] = int((~orders["completed"]).sum())
+    return forecast.predict_lead_time(orders, new_order)
+
+
 @bp.route("/dashboard")
 @login_required
 def show():
-    tables = data.load_tables(get_db())
-    stages = data.build_stages(tables)
-    orders = data.build_orders(tables, stages)
+    orders, stages = _load()
     box_types = get_box_types()
+    try:
+        days = int(request.args.get("period", 30))
+    except ValueError:
+        days = 30
+    if days not in PERIODS:
+        days = 30
 
     estimate = None
     new_order, form = _forecast_input(request.args, box_types)
     if new_order is not None:
-        new_order["open_orders_at_receipt"] = int((~orders["completed"]).sum())
-        estimate = forecast.predict_lead_time(orders, new_order)
+        estimate = _estimate(orders, new_order)
 
+    now = local_now()
     return render_template(
         "dashboard.html",
-        summary=summarise(orders, stages, local_now()),
-        trends=charts.make_all(orders, local_now()),
-        production=production(orders, local_now()),
+        days=days,
+        periods=PERIODS,
+        summary=summarise(orders, stages, now, days),
+        trends=charts.make_all(orders, now, days),
+        production=production(orders, now),
         box_types=box_types,
         finishing_codes=sorted(FINISHING_BOX_TYPES),
         form=form,
         estimate=estimate,
+        estimate_date=(now + timedelta(days=estimate["days"])).date() if estimate and estimate.get("days") is not None else None,
         asked=bool(request.args.get("box_code")),
     )
+
+
+@bp.route("/dashboard/estimate")
+@login_required
+def estimate_json():
+    """Lead-time estimate for the order form, which asks while the form is being filled in."""
+    new_order, _ = _forecast_input(request.args, get_box_types())
+    if new_order is None:
+        return jsonify(status="invalid"), 422
+    orders, _ = _load()
+    result = _estimate(orders, new_order)
+    return jsonify({k: v for k, v in result.items() if k in ("status", "days", "completed_orders")})

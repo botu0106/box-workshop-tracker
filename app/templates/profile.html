@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, err, invalid, csrf %}
+{% block title %}{{ _('Profil') }}{% endblock %}
+{% block content %}
+{{ page_header(_('Profil'), _('Shaxsiy maʼlumotlar va xavfsizlik')) }}
+<div class="grid-2b">
+  <div>
+    <section class="card">
+      <div class="hero">
+        <div class="big-av" aria-hidden="true">{{ g.user.username[0] }}</div>
+        <div><h2>{{ g.user.username }}</h2>
+          <span class="role {% if g.user.role != 'owner' %}mgr{% endif %}">{{ _('Egasi') if g.user.role == 'owner' else _('Boshqaruvchi') }}</span></div>
+      </div>
+      <div class="rows" style="margin-top:16px">
+        <div class="info"><span>{{ _('Holat') }}</span><b style="color: var(--green)">{{ _('Faol') }}</b></div>
+        <div class="info"><span>{{ _('Roʻyxatdan oʻtgan') }}</span><b>{{ g.user.created_at.strftime('%d.%m.%Y') }}</b></div>
+        <div class="info"><span>{{ _('Oxirgi kirish') }}</span><b>{{ g.user.last_login_at.strftime('%d.%m.%Y %H:%M') if g.user.last_login_at else '—' }}</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Mening hissam · shu oy') }}</h2>
+      <div class="mini">
+        <div><span>{{ _('Kiritilgan buyurtmalar') }}</span><b>{{ counts.orders }}</b></div>
+        <div><span>{{ _('Yozilgan bosqichlar') }}</span><b>{{ counts.stages }}</b></div>
+        <div><span>{{ _('Tahrirlar') }}</span><b>{{ counts.edits }}</b></div>
+      </div>
+    </section>
+
+    <section class="card mobile-links">
+      <a href="{{ url_for('account.settings') }}"><svg><use href="#i-gear"/></svg>{{ _('Sozlamalar') }}<span class="arrow">›</span></a>
+      {% if g.user.role == 'owner' %}
+      <a href="{{ url_for('auth.list_users') }}"><svg><use href="#i-users"/></svg>{{ _('Foydalanuvchilar') }}<span class="arrow">›</span></a>
+      {% endif %}
+      <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}
+        <button class="out"><svg><use href="#i-out"/></svg>{{ _('Chiqish') }}</button></form>
+    </section>
+  </div>
+
+  <div>
+    <details class="card fold" {% if password_open %}open{% endif %}>
+      <summary><svg><use href="#i-lock"/></svg>
+        <span>{{ _('Parolni oʻzgartirish') }}
+          <small>{% if g.user.password_changed_at %}{{ _('Oxirgi marta: {date}', date=g.user.password_changed_at.strftime('%d.%m.%Y')) }}{% else %}{{ _('Hali oʻzgartirilmagan') }}{% endif %}</small></span>
+        <span class="chev" aria-hidden="true">▾</span></summary>
+      <form class="fold-body" method="post" action="{{ url_for('account.change_password') }}" novalidate>
+        {{ csrf() }}
+        <div class="fsec" style="margin-bottom:14px">
+          <label class="fl" for="current_password" style="font-size:.9rem">{{ _('Hozirgi parol') }}</label>
+          <input id="current_password" name="current_password" type="password" class="inp" autocomplete="current-password" required {{ invalid(errors, 'current_password') }}>
+          {{ err(errors, 'current_password') }}
+        </div>
+        <div class="fsec" style="margin-bottom:14px">
+          <label class="fl" for="new_password" style="font-size:.9rem">{{ _('Yangi parol') }}</label>
+          <input id="new_password" name="new_password" type="password" class="inp" autocomplete="new-password" minlength="8" required {{ invalid(errors, 'new_password') }}>
+          <p class="hint">{{ _('Kamida 8 ta belgi') }}</p>
+          {{ err(errors, 'new_password') }}
+        </div>
+        <div class="fsec" style="margin-bottom:0">
+          <label class="fl" for="new_password_confirm" style="font-size:.9rem">{{ _('Yangi parolni takrorlang') }}</label>
+          <input id="new_password_confirm" name="new_password_confirm" type="password" class="inp" autocomplete="new-password" required {{ invalid(errors, 'new_password_confirm') }}>
+          {{ err(errors, 'new_password_confirm') }}
+        </div>
+        <div class="factions" style="position:static;box-shadow:none">
+          <a class="b b-line" href="{{ url_for('account.profile') }}">{{ _('Bekor qilish') }}</a>
+          <button class="b b-main">{{ _('Saqlash') }}</button>
+        </div>
+      </form>
+    </details>
+
+    <section class="card">
+      <h2 class="card-title">{{ _('Mening oxirgi yozuvlarim') }}</h2>
+      {% set feed = recent %}
+      {% include "_feed.html" %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -27,13 +27,13 @@ def test_new_record_updates_the_dashboard(client, db_cursor):
     assert "Gofrokarton kesish" not in before
 
     _complete_order(client, db_cursor, "D-1")
-    after = client.get("/dashboard").get_data(as_text=True)
-    assert "Gofrokarton kesish" in after   # stage duration chart now has data
-    assert "Oddiy quti" in after           # defect chart by box type
-    # 5 stages x 10 defective boxes = 50 of 1000 ordered -> 5% for this order
-    assert "5.0<span" in after
+    # The order was completed on 21 Oct, so look at the last three months
+    after = client.get("/dashboard?period=90").get_data(as_text=True)
+    assert "Gofrokarton kesish" in after   # stage duration and defects-by-stage charts have data
+    # 5 stages x 10 defective boxes = 50 of 1000 ordered -> 5%
+    assert "5.0<small>%" in after
     # received 20 Oct 09:00, last stage finished 21 Oct 13:45 -> 1.2 days
-    assert "1.2 <span" in after
+    assert "1.2 <small>" in after
 
 
 def test_open_orders_with_and_without_promised_date(client, db_cursor):
@@ -44,12 +44,14 @@ def test_open_orders_with_and_without_promised_date(client, db_cursor):
         "quantity": "1000", "received_at": "2026-10-20T09:00", "promised_date": "2026-10-22",
         "material_in_stock": "no",
     })
-    page = client.get("/dashboard")
+    assert client.get("/dashboard").status_code == 200
+    page = client.get("/home")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert html.count("vaʼda:") == 1                   # only the order with a passed promise date
-    assert "vaʼda: 22.10" in html
-    assert "Xomashyo kutayotgan buyurtmalar" in html   # LATE has no material yet
+    assert html.count("Vaʼda: 22.10") == 1   # only the order with a passed promise date
+    assert "Kechikdi" in html
+    # LATE also waits for material; it is listed once, under its promise date
+    assert "kundan beri xomashyo kutmoqda" not in html
 
 
 def test_estimate_falls_back_to_median_with_few_orders(client, db_cursor):
@@ -93,14 +95,14 @@ def test_trend_charts_show_recent_orders(client, db_cursor):
                 finished_at=(start + timedelta(minutes=45)).strftime("%Y-%m-%dT%H:%M"))
 
     html = client.get("/dashboard").get_data(as_text=True)
-    assert html.count("<svg viewBox") == 4  # 3 trends + weekly production
+    assert html.count('<svg class="ch') == 4  # 3 trends + weekly production
     assert f"{received:%d.%m}: 1 ta qabul qilindi" in html
     assert "№ TREND" in html  # tooltip on the lead-time point
 
 
 def test_production_counts_good_boxes_by_month(client, db_cursor):
     """A completed order adds (quantity - defective) boxes to the month it was completed."""
-    from app.dashboard import MONTHS
+    from app.i18n import MONTHS
     from app.validation import WORKSHOP_TZ, local_now
 
     order = _complete_order(client, db_cursor, "P-1")
@@ -112,7 +114,7 @@ def test_production_counts_good_boxes_by_month(client, db_cursor):
 
     html = client.get("/dashboard").get_data(as_text=True)
     assert "Ishlab chiqarish hajmi" in html
-    assert f"{MONTHS[now.month - 1]} {now.year}" in html
+    assert f"{MONTHS['uz'][now.month - 1]} {now.year}" in html
     # 1000 ordered - 5 stages x 10 defective = 950 good boxes
-    assert '950 <span class="fs-6 fw-normal">dona</span>' in html
+    assert '950 <small>dona</small>' in html
     assert "950 ta sifatli quti" in html
