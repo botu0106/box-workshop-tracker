@@ -2,6 +2,7 @@
    light paper in the middle, line illustrations around the text. */
 
 :root { --edge-width: 28vw; }
+.switch-inline { display: none; }
 
 .home {
   position: relative;
@@ -91,6 +92,9 @@
 
 /* Phones and narrow tablets: no cardboard; the drawings move to the top and bottom edges */
 @media (max-width: 768px) {
+  .home > .lang-switch { display: none; }
+  .switch-inline { display: flex; justify-content: center; margin: 0 0 18px; }
+  .switch-inline .lang-switch { position: static; }
   .edge, .art { display: none; }
   .home { padding: 150px 28px 170px; }
   .art-piece { display: block; position: absolute; height: auto; pointer-events: none; user-select: none; }

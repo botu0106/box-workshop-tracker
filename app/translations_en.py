@@ -16,6 +16,13 @@ EN = {
     "Egasi": "Owner",
     "Boshqaruvchi": "Manager",
     "Menyuni yigʻish yoki ochish": "Collapse or expand the menu",
+    "Menyuni yigʻish": "Collapse menu",
+    "Natija shu yerda chiqadi": "The result will appear here",
+    "Hozircha barcha tayyor buyurtmalarning odatiy muddati. Quti turi va sonini tanlasangiz, aniqroq hisoblanadi.":
+        "For now, the typical lead time of all completed orders. Choose a box type and quantity for a closer estimate.",
+    "Hali tayyor buyurtmalar yoʻq. Birinchi buyurtmalar tayyor boʻlgach, bu yerda taxminiy muddat chiqadi.":
+        "No completed orders yet. Once the first orders are done, an estimate will appear here.",
+    "Kunduzgi yoki tungi koʻrinish": "Light or dark look",
     "Yopish": "Close",
     "Saqlash": "Save",
     "Saqlandi": "Saved",

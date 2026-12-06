@@ -2,7 +2,7 @@
 {% from "_ui.html" import page_header, duration %}
 {% block title %}{{ _('Bosh sahifa') }}{% endblock %}
 {% block content %}
-{% call page_header(_('Bosh sahifa'), long_date(now) ~ ' · ' ~ now.strftime('%H:%M')) %}
+{% call page_header(_('Bosh sahifa'), long_date(now), keep_subtitle=True) %}
   <a class="b b-main" href="{{ url_for('main.new_order') }}">+ {{ _('Buyurtma qoʻshish') }}</a>
 {% endcall %}
 

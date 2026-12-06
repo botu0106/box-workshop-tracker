@@ -56,9 +56,19 @@ def long_date(value):
     return f"{day}, {value.day}-{month.lower()}"
 
 
+def current_theme():
+    """'light', 'dark' or 'auto': the user's setting, or the visitor's choice on public pages."""
+    user = getattr(g, "user", None) if has_request_context() else None
+    if user and user.get("theme"):
+        return user["theme"]
+    if has_request_context() and session.get("theme") in ("light", "dark"):
+        return session["theme"]
+    return "light"
+
+
 def init_app(app):
     app.jinja_env.globals.update(_=t, month_name=month_name, long_date=long_date,
-                                 current_language=current_language)
+                                 current_language=current_language, current_theme=current_theme)
 
 
 from .translations_en import EN, EN_ONE  # noqa: E402  (kept at the end: it is only data)

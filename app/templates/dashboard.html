@@ -58,17 +58,18 @@
   </div>
 </section>
 
-<div class="grid-wide">
+<div class="grid-wide equal">
   <section class="card">
     <h2 class="card-title">{{ _('Ishlab chiqarish hajmi') }} <span class="muted" style="font-weight:500;font-size:.85rem">{{ _('haftalar boʻyicha, sifatli qutilar') }}</span></h2>
     {% if p.weekly_chart %}{{ p.weekly_chart }}{% else %}<p class="empty">{{ _('Oxirgi 12 haftada tayyor buyurtmalar yoʻq.') }}</p>{% endif %}
-    <p class="note">{{ _('Qutilar buyurtma tayyor boʻlgan kunga yoziladi. Sifatli = buyurtma qilingan son − brak.') }}</p>
+    <p class="note" style="margin-top:auto;padding-top:10px">{{ _('Qutilar buyurtma tayyor boʻlgan kunga yoziladi. Sifatli = buyurtma qilingan son − brak.') }}</p>
   </section>
 
   <section class="card" id="estimate">
     <h2 class="card-title">{{ _('Yangi buyurtma qancha vaqt oladi?') }}</h2>
     <form method="get" action="{{ url_for('dashboard.show') }}#estimate">
       <input type="hidden" name="period" value="{{ days }}">
+      <div class="grid-2b" style="gap:10px">
       <div class="fsec" style="margin-bottom:12px">
         <label class="fl" for="box_code" style="font-size:.9rem">{{ _('Quti turi') }}</label>
         <select id="box_code" name="box_code" class="inp" required>
@@ -79,6 +80,7 @@
       <div class="fsec" style="margin-bottom:12px">
         <label class="fl" for="est_quantity" style="font-size:.9rem">{{ _('Soni') }}</label>
         <input id="est_quantity" name="quantity" type="text" inputmode="numeric" class="inp" required value="{{ form.quantity }}">
+      </div>
       </div>
       <div class="fsec" id="finishing-field" style="margin-bottom:12px">
         <label class="fl" for="finishing" style="font-size:.9rem">{{ _('Pardoz') }}</label>
@@ -96,7 +98,17 @@
       </fieldset>
       <button class="b b-main b-wide">{{ _('Hisoblash') }}</button>
     </form>
-    {% if asked and estimate is none %}
+    {% if not asked %}
+      <div class="result placeholder">
+        {% if overall_median is not none %}
+        <b>≈ {{ overall_median }} {{ _('kun') }}</b>
+        <small>{{ _('Hozircha barcha tayyor buyurtmalarning odatiy muddati. Quti turi va sonini tanlasangiz, aniqroq hisoblanadi.') }}</small>
+        {% else %}
+        <b class="muted">{{ _('Natija shu yerda chiqadi') }}</b>
+        <small>{{ _('Hali tayyor buyurtmalar yoʻq. Birinchi buyurtmalar tayyor boʻlgach, bu yerda taxminiy muddat chiqadi.') }}</small>
+        {% endif %}
+      </div>
+    {% elif asked and estimate is none %}
       <div class="result">{{ _('Quti turi va sonini toʻgʻri kiriting.') }}</div>
     {% elif estimate %}
       {% if estimate.status == 'no_data' %}

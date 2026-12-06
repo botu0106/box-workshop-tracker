@@ -63,7 +63,7 @@
   padding: 0 16px;
   border: 1.5px solid var(--line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-size: 1.05rem;
@@ -118,7 +118,7 @@
 .btn-main { border: 2px solid var(--orange); background: var(--orange); color: #fff; }
 .btn-main:hover, .btn-main:focus-visible { background: var(--orange-dark); border-color: var(--orange-dark); }
 .btn-second { margin-top: 14px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; }
-.btn-second:hover, .btn-second:focus-visible { background: #ebe5da; }
+.btn-second:hover, .btn-second:focus-visible { background: var(--field-hover); }
 .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 /* Notifications: top right corner, under the logo, like phone notifications */
@@ -139,7 +139,7 @@
   padding: 14px 12px 14px 16px;
   border-radius: 10px;
   border-left: 5px solid var(--danger);
-  background: #fff;
+  background: var(--field);
   box-shadow: 0 8px 24px rgba(43, 26, 16, 0.16);
   font-size: 0.97rem;
   line-height: 1.35;
@@ -168,9 +168,10 @@
 @media (max-width: 768px) {
   .auth { grid-template-columns: 1fr; }
   .auth-cardboard { display: none; }
-  .auth-panel { padding: 24px 22px 32px; }
-  .auth-logo { align-self: center; }
-  .auth-logo img { width: 200px; }
+  .auth-panel { padding: 18px 20px 32px; }
+  .auth-panel .lang-switch { top: 22px; left: 20px; }
+  .auth-logo { align-self: flex-end; }
+  .auth-logo img { width: 150px; }
   .auth-box { margin: 36px auto auto; }
   .auth-box h1 { font-size: 1.7rem; }
   .toasts { top: 12px; right: 16px; left: 16px; width: auto; }
@@ -179,3 +180,6 @@
 @media (prefers-reduced-motion: reduce) {
   .toast { animation: none; }
 }
+
+/* Edge adds its own "show password" eye; the site has its own button */
+input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }

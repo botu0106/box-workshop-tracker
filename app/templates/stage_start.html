@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_ui.html" import page_header, csrf %}
 {% block html_class %}no-tabbar{% endblock %}
+{% block mobile_title %}{{ _(stage.name) }}{% endblock %}
 {% block title %}{{ _('Bosqichni boshlash') }}{% endblock %}
 {% block content %}
-{{ page_header(_(stage.name) ~ ': ' ~ _('boshlash'), _('Buyurtma № {code}', code=order.order_code), url_for('main.order_detail', order_id=order.order_id), _('Buyurtmaga qaytish')) }}
+{{ page_header(_(stage.name) ~ ': ' ~ _('boshlash'), _('boshlash')|capitalize ~ ' · ' ~ _('Buyurtma № {code}', code=order.order_code), url_for('main.order_detail', order_id=order.order_id), _('Buyurtmaga qaytish'), keep_subtitle=True) }}
 <form method="post" class="card form-card">
   {{ csrf() }}
   <div class="fsec">

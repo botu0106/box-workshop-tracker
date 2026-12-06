@@ -1,10 +1,10 @@
 {# Small pieces shared by the pages #}
 
-{% macro page_header(title, subtitle=None, back=None, back_label=None) -%}
+{% macro page_header(title, subtitle=None, back=None, back_label=None, keep_subtitle=False) -%}
   {% if back %}<a class="back" href="{{ back }}">← {{ back_label }}</a>{% endif %}
   <div class="top">
     <div class="top-text"><h1>{{ title }}</h1>
-      {% if subtitle %}<div class="subtitle">{{ subtitle }}</div>{% endif %}</div>
+      {% if subtitle %}<div class="subtitle {% if keep_subtitle %}keep{% endif %}">{{ subtitle }}</div>{% endif %}</div>
     {% if caller %}<div class="top-actions desk">{{ caller() }}</div>{% endif %}
     <img class="mlogo" src="{{ url_for('static', filename='img/qutiflow-logo.svg') }}" alt="QutiFlow" width="288" height="65">
   </div>

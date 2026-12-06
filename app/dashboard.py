@@ -209,6 +209,8 @@ def show():
         finishing_codes=sorted(FINISHING_BOX_TYPES),
         form=form,
         estimate=estimate,
+        overall_median=(round(float(orders.loc[orders["completed"], "lead_days"].median()), 1)
+                        if orders["completed"].any() else None),
         estimate_date=(now + timedelta(days=estimate["days"])).date() if estimate and estimate.get("days") is not None else None,
         asked=bool(request.args.get("box_code")),
     )

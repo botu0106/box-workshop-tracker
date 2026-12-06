@@ -117,6 +117,17 @@ def _save(changes):
     conn.commit()
 
 
+@bp.route("/theme/<name>")
+def switch_theme(name):
+    """Light or dark look on the public pages (home, sign-in, sign-up)."""
+    if name in ("light", "dark"):
+        session["theme"] = name
+        if g.user:
+            _save({"theme": name})
+    back = request.referrer or ""
+    return redirect(back if back.startswith(request.host_url) else url_for("main.index"))
+
+
 @bp.route("/lang/<code>")
 def switch_language(code):
     """Language for visitors who are not signed in (home, sign-in and sign-up pages)."""

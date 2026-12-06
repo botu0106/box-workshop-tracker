@@ -10,7 +10,12 @@
       {% elif done or current and current.started_at %}<span class="badge prog">{{ _('Jarayonda') }}</span>
       {% else %}<span class="badge wait">{{ _('Boshlanmagan') }}</span>{% endif %}
     </h1>
-    <div class="subtitle">
+    <div class="mobile-status">
+      {% if order.completed_at %}<span class="badge done">{{ _('Tayyor') }}</span>
+      {% elif done or current and current.started_at %}<span class="badge prog">{{ _('Jarayonda') }}</span>
+      {% else %}<span class="badge wait">{{ _('Boshlanmagan') }}</span>{% endif %}
+    </div>
+    <div class="subtitle keep">
       {{ _(order.box_type) }} · {{ order.quantity }} {{ _('dona') }}
       {% if order.box_code in ['OFFSET', 'MICRO'] and order.finishing != 'none' %} · {{ finishing_label }}{% endif %}
       {% if not order.glued %} · {{ _('yelimsiz (qulfli)') }}{% endif %}

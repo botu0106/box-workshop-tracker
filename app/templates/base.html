@@ -1,5 +1,5 @@
 {%- set here = request.endpoint or '' -%}
-{%- set theme = g.user.theme if g.user else 'light' -%}
+{%- set theme = current_theme() -%}
 <!doctype html>
 <html lang="{{ current_language() }}" data-theme="{{ theme }}"
       class="{% if g.user and g.user.menu_collapsed %}menu-collapsed{% endif %} {% block html_class %}{% endblock %}">
@@ -21,10 +21,8 @@
 <div class="app">
   <aside class="side" aria-label="{{ _('Asosiy menyu') }}">
     <a class="side-logo" href="{{ url_for('main.overview') }}">
-      <img class="logo-full" src="{{ url_for('static', filename='img/qutiflow-logo.svg') }}" alt="QutiFlow" width="288" height="65">
-      <img class="logo-small" src="{{ url_for('static', filename='img/qutiflow-icon.svg') }}" alt="QutiFlow" width="40" height="32">
+      <img src="{{ url_for('static', filename='img/qutiflow-logo.svg') }}" alt="QutiFlow" width="288" height="65">
     </a>
-    <button class="menu-toggle" type="button" id="menu-toggle" aria-label="{{ _('Menyuni yigʻish yoki ochish') }}" title="{{ _('Menyuni yigʻish yoki ochish') }}"><svg><use href="#i-chev"/></svg></button>
     {{ nav('main.overview', 'i-home', _('Bosh sahifa'), here == 'main.overview') }}
     {{ nav('main.list_orders', 'i-list', _('Buyurtmalar'), here.startswith('main.') and here != 'main.overview') }}
     {{ nav('dashboard.show', 'i-chart', _('Hisobot'), here.startswith('dashboard.')) }}
@@ -35,6 +33,8 @@
     {{ nav('account.profile', 'i-user', _('Profil'), here == 'account.profile') }}
     {{ nav('account.settings', 'i-gear', _('Sozlamalar'), here == 'account.settings') }}
     <div class="side-bottom">
+      <button class="nav toggle" type="button" id="menu-toggle" title="{{ _('Menyuni yigʻish yoki ochish') }}"
+              aria-label="{{ _('Menyuni yigʻish yoki ochish') }}"><svg><use href="#i-chev"/></svg><span class="txt">{{ _('Menyuni yigʻish') }}</span></button>
       <form method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="nav" title="{{ _('Chiqish') }}"><svg><use href="#i-out"/></svg><span class="txt">{{ _('Chiqish') }}</span></button>
@@ -44,9 +44,16 @@
     </div>
   </aside>
 
+  <div class="mobile-only-wrap" style="min-width:0">
+  {# Phone: page title on the left, logo on the right; same place and size on every page #}
+  <header class="mobile-bar">
+    <span class="mobile-title">{% block mobile_title %}{{ self.title() }}{% endblock %}</span>
+    <a href="{{ url_for('main.overview') }}" class="mobile-logo"><img src="{{ url_for('static', filename='img/qutiflow-logo.svg') }}" alt="QutiFlow" width="124" height="28"></a>
+  </header>
   <main class="content {% if g.user.compact_cards %}compact{% endif %}">
     {% block content %}{% endblock %}
   </main>
+  </div>
 </div>
 
 <nav class="tabbar" aria-label="{{ _('Asosiy menyu') }}">

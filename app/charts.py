@@ -15,7 +15,7 @@ from markupsafe import Markup, escape
 from .i18n import t
 
 WIDTH, HEIGHT = 640, 240
-LEFT, RIGHT, TOP, BOTTOM = 44, 10, 26, 30
+LEFT, RIGHT, TOP, BOTTOM = 58, 10, 26, 30
 FONT = 13
 ORANGE = "#f26b1d"
 BROWN = "#9a5b32"
@@ -71,9 +71,9 @@ def _date_labels(days, start, width, height, slots=None):
     return parts
 
 
-def _svg(parts, label, width=WIDTH, height=HEIGHT, wide=False):
+def _svg(parts, label, width=WIDTH, height=HEIGHT, wide=False, kind=""):
     body = "".join(parts)
-    css = "ch wide" if wide else "ch"
+    css = ("ch wide" if wide else "ch") + (f" {kind}" if kind else "")
     # Wide charts keep a readable size on a phone and scroll sideways instead of shrinking
     return Markup(
         f'<div class="scroll-x"><svg class="{css}" viewBox="0 0 {width} {height}" role="img" '
@@ -135,14 +135,14 @@ def order_trend_chart(orders, now, value_column, unit, label, multiplier=1, days
         x, y = x_of(ts), _scale(v, 0, y_max, HEIGHT - BOTTOM, TOP)
         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{ORANGE}" stroke="#fff" stroke-width="1.5">'
                      f'<title>№ {escape(code)}, {ts:%d.%m}: {v:.1f} {escape(unit)}</title></circle>')
-    return _svg(parts, label)
+    return _svg(parts, label, kind="dots")
 
 
 def weekly_boxes_chart(weekly):
     """Good boxes produced per week (Monday to Sunday), one column per week."""
     if weekly.empty or weekly["good"].sum() == 0:
         return None
-    height = 300
+    height = 360
     y_max = _nice_max(float(weekly["good"].max()))
     parts = _y_axis(y_max, t("dona"), WIDTH, height)
     slot = (WIDTH - RIGHT - LEFT) / len(weekly)

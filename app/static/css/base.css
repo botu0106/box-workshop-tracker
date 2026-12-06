@@ -16,6 +16,21 @@
   --orange-dark: #d9531e;
   --danger: #c0352b;
   --success: #2f7d4f;
+  --field: #ffffff;
+  --field-hover: #ebe5da;
+  --switch-bg: rgba(255, 255, 255, 0.85);
+}
+
+/* Dark look for the public pages (the app pages set their own colours in app.css) */
+[data-theme="dark"] {
+  --paper: #1a1410;
+  --ink: #f3ebe1;
+  --ink-soft: #b3a291;
+  --line: #6b5545;
+  --field: #2b211b;
+  --field-hover: #33271f;
+  --switch-bg: rgba(36, 27, 22, 0.9);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -35,6 +50,9 @@ body {
 }
 
 /* Language switch on the public pages */
-.lang-switch { position: absolute; top: 18px; left: 22px; z-index: 5; display: flex; gap: 4px; background: rgba(255, 255, 255, 0.85); border-radius: 9px; padding: 3px; }
+.lang-switch { position: absolute; top: 18px; left: 22px; z-index: 5; display: flex; align-items: center; gap: 4px; background: var(--switch-bg); border-radius: 9px; padding: 3px; }
+.lang-switch .sep { width: 1px; height: 18px; background: var(--line); opacity: 0.4; margin: 0 3px; }
+.lang-switch .theme { display: grid; place-items: center; padding: 4px 7px; }
+.lang-switch .theme svg { width: 18px; height: 18px; display: block; }
 .lang-switch a { padding: 5px 9px; border-radius: 7px; font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); text-decoration: none; }
-.lang-switch a[aria-current] { background: var(--ink); color: #fff; }
+.lang-switch a[aria-current] { background: var(--ink); color: var(--paper); }
