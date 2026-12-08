@@ -11,7 +11,7 @@ from .services import ORDER_SELECT
 from .validation import (
     local_now, to_local,
     validate_order, validate_stage_event, validate_stage_start, validate_stage_finish,
-    validate_material_arrival,
+    validate_paper_arrival,
 )
 
 bp = Blueprint("main", __name__)
@@ -20,6 +20,14 @@ bp = Blueprint("main", __name__)
 FINISHING_BOX_TYPES = {"OFFSET", "MICRO"}
 FINISHING_STAGES = {"laminate": "LAMINATE", "lacquer": "LACQUER"}
 FINISHING_LABELS = {"none": "Pardozsiz", "laminate": "Laminatsiya", "lacquer": "Lak"}
+
+# Box types printed on offset paper. The paper is ordered for every order after the
+# client's deposit, so these orders wait for it before printing can start.
+PAPER_BOX_TYPES = {"OFFSET", "MICRO"}
+
+# The glue roller and the press run together, without a break, with the same crew.
+# The manager records them as one step; both stages get the same times.
+COMBINED_NAME = "Kleyval + press"
 
 # A start or finish recorded this long after it happened counts as a late entry
 LATE_ENTRY = timedelta(minutes=15)
@@ -83,7 +91,67 @@ def get_route(order):
     skipped = {code for choice, code in FINISHING_STAGES.items() if choice != order["finishing"]}
     if not order["glued"]:
         skipped.add("GLUING")
-    return [stage for stage in cur.fetchall() if stage["code"] not in skipped]
+    return merge_glue_press([stage for stage in cur.fetchall() if stage["code"] not in skipped])
+
+
+def merge_glue_press(route):
+    """Show the glue roller and the press as one step when they are recorded together.
+
+    They are linked while the press has not been started on its own: either nothing is
+    recorded yet, or both have the same start time. Older orders where the two were
+    recorded separately keep two steps. The merged step keeps the press under "press".
+    """
+    mount = next((stage for stage in route if stage["code"] == "MOUNT"), None)
+    press = next((stage for stage in route if stage["code"] == "PRESS"), None)
+    if mount is None or press is None:
+        return route
+    if press["started_at"]:
+        linked = press["started_at"] == mount["started_at"]
+    else:
+        linked = not mount["finished_at"]
+    if not linked:
+        return route
+    machines = (mount["stage_machines"] or []) + (press["stage_machines"] or [])
+    merged = {**mount, "name": COMBINED_NAME, "press": press, "stage_machines": machines}
+    return [merged if stage is mount else stage for stage in route if stage is not press]
+
+
+def record_start(order, stage, started_at, now, source):
+    """Start a stage; a merged glue roller + press step starts both stages."""
+    mode = entry_mode_for(started_at, now)
+    services.start_stage(order["order_id"], stage["stage_id"], single_machine_for(stage["stage_id"]),
+                         started_at, mode, g.user["username"], source=source)
+    press = stage.get("press")
+    if press and not press["started_at"]:
+        services.start_stage(order["order_id"], press["stage_id"], single_machine_for(press["stage_id"]),
+                             started_at, mode, g.user["username"], source=source)
+
+
+def record_finish(order, stage, data, now, source):
+    """Finish a stage and do what follows from it.
+
+    A merged glue roller + press step finishes both stages with the same times; defects
+    are recorded once, on the glue roller. When offset printing finishes, drying starts
+    at that moment, so the manager only has to mark when the print is dry.
+    """
+    late = now - data["finished_at"] > LATE_ENTRY
+    services.finish_stage(stage["stage_event_id"], data, late=late)
+    press = stage.get("press")
+    if press:
+        event_id = press["stage_event_id"]
+        if event_id is None:
+            event_id = services.start_stage(
+                order["order_id"], press["stage_id"], single_machine_for(press["stage_id"]),
+                stage["started_at"], entry_mode_for(to_local(stage["started_at"]), now),
+                g.user["username"], source=source,
+            )
+        services.finish_stage(event_id, {**data, "boxes_defective": 0}, late=late)
+    if stage["code"] == "OFFSET":
+        route = get_route(order)
+        drying = next((s for s in route if s["code"] == "DRYING" and not s["started_at"]), None)
+        if drying:
+            services.start_stage(order["order_id"], drying["stage_id"], None, data["finished_at"],
+                                 entry_mode_for(data["finished_at"], now), g.user["username"], source=source)
 
 
 def routes_by_type():
@@ -100,8 +168,19 @@ def routes_by_type():
     )
     routes = {}
     for row in cur.fetchall():
-        routes.setdefault(row["box_code"], []).append({"code": row["code"], "name": t(row["name"])})
+        steps = routes.setdefault(row["box_code"], [])
+        if row["code"] == "PRESS" and steps and steps[-1]["code"] == "MOUNT":
+            steps[-1]["name"] = t(COMBINED_NAME)
+            continue
+        steps.append({"code": row["code"], "name": t(row["name"])})
     return routes
+
+
+def route_data():
+    """Routes for the order form preview and which box types have hand gluing."""
+    routes = routes_by_type()
+    glue_codes = sorted(code for code, steps in routes.items() if any(s["code"] == "GLUING" for s in steps))
+    return {"routes": routes, "glue_codes": glue_codes}
 
 
 def glue_locked(order):
@@ -187,9 +266,14 @@ def promise_flag(order, today):
     return ("gray", t("Muddat: {date}", date=order["promised_date"].strftime("%d.%m")))
 
 
-def waiting_days(order, now):
-    """Days an order has waited for its material, or None if it is not waiting."""
-    if order["material_in_stock"] or order["material_received_at"] or order["completed_at"]:
+def paper_wait_days(order, started, now):
+    """Days a colour or micro order has waited for its paper so far, or None.
+
+    Shown only until the paper arrives or work starts (a forgotten paper mark
+    must not keep the order flagged).
+    """
+    if (order["box_code"] not in PAPER_BOX_TYPES or order["paper_arrived_at"]
+            or order["completed_at"] or started):
         return None
     return max(0, (now - to_local(order["received_at"])).days)
 
@@ -203,15 +287,17 @@ def order_card(order, now=None):
     flag = promise_flag(order, now.date())
     if flag:
         flags.append(flag)
-    wait = waiting_days(order, now)
-    if wait is not None:
-        flags.append(("yellow", t("Xomashyo kutilmoqda · {n} kun", n=wait)))
+    started = any(stage["started_at"] for stage in route)
+    paper_wait = paper_wait_days(order, started, now)
+    if paper_wait is not None:
+        flags.append(("yellow", t("Qogʻoz kutilmoqda · {n} kun", n=paper_wait)))
     card = {
         **order,
+        "paper_wait": paper_wait,
         "total": len(route),
         "done": done,
         "percent": round(100 * done / len(route)) if route else 0,
-        "started": any(stage["started_at"] for stage in route),
+        "started": started,
         "next_up": next((stage["name"] for stage in route if not stage["finished_at"]), None),
         "flags": flags,
     }
@@ -259,19 +345,19 @@ def overview():
     recent_done = [order_card(o, now) for o in cur.fetchall()]
 
     due = [c for c in open_cards if c["promised_date"] and (c["promised_date"] - today).days <= 1]
-    waiting = [c for c in open_cards if waiting_days(c, now) is not None]
-    attention = sorted(due, key=lambda c: c["promised_date"]) + [c for c in waiting if c not in due]
+    waiting = [c for c in open_cards if c["paper_wait"] is not None and c not in due]
+    attention = sorted(due, key=lambda c: c["promised_date"]) + waiting
 
     return render_template(
         "overview.html",
         now=now,
-        kpi={"open": len(open_cards), "done_today": done_today, "due": len(due), "waiting": len(waiting)},
+        kpi={"open": len(open_cards), "done_today": done_today, "due": len(due),
+             "not_started": sum(1 for c in open_cards if not c["started"])},
         machines=activity.machines_now(),
         attention=attention,
         week=week,
         recent_done=recent_done,
         feed=activity.recent(limit=6),
-        waiting_days=lambda c: waiting_days(c, now),
     )
 
 
@@ -358,8 +444,9 @@ def new_order():
     finishing_codes = sorted(FINISHING_BOX_TYPES)
     return render_template(
         "order_form.html",
-        box_types=box_types, finishing_codes=finishing_codes, errors=errors, form=form,
-        routes=routes_by_type(),
+        box_types=box_types, finishing_codes=finishing_codes, paper_codes=sorted(PAPER_BOX_TYPES),
+        errors=errors, form=form,
+        **route_data(),
     )
 
 
@@ -375,8 +462,11 @@ def order_detail(order_id):
         )
     now = local_now()
     end = to_local(order["completed_at"]) if order["completed_at"] else now
+    started = any(stage["started_at"] for stage in route)
     return render_template(
         "order_detail.html",
+        paper_wait=paper_wait_days(order, started, now),
+        ask_paper=needs_paper_time(order, route),
         order=order,
         route=route,
         done=sum(1 for stage in route if stage["finished_at"]),
@@ -389,31 +479,49 @@ def order_detail(order_id):
     )
 
 
-@bp.route("/orders/<int:order_id>/material", methods=["POST"])
+def needs_paper_time(order, route):
+    """A colour or micro order whose paper arrival is not recorded and printing has not started."""
+    printing = next((stage for stage in route if stage["code"] == "OFFSET"), None)
+    return (order["box_code"] in PAPER_BOX_TYPES and not order["paper_arrived_at"]
+            and not order["completed_at"] and printing is not None and not printing["started_at"])
+
+
+def apply_paper_time(form, data, box_types, route, errors):
+    """Read the optional paper arrival time of an order being edited into data.
+
+    Only colour and micro orders have one; it cannot be after printing started.
+    """
+    paper_ids = {b["box_type_id"] for b in box_types if b["code"] in PAPER_BOX_TYPES}
+    if data.get("box_type_id") not in paper_ids:
+        data["paper_arrived_at"] = None
+        return
+    printing = next((s for s in route if s["code"] == "OFFSET" and s["started_at"]), None)
+    arrived, error = validate_paper_arrival(
+        form, data.get("received_at"), latest=to_local(printing["started_at"]) if printing else None,
+    )
+    if error:
+        errors["paper_arrived_at"] = error
+    data["paper_arrived_at"] = arrived
+
+
+@bp.route("/orders/<int:order_id>/paper", methods=["POST"])
 @login_required
-def material_arrived(order_id):
+def paper_arrived(order_id):
+    """Mark that the offset paper of a colour or micro order has arrived (now or at a given time)."""
     order = get_order(order_id)
     back = url_for("main.order_detail", order_id=order_id)
-    if order["material_in_stock"] or order["material_received_at"]:
-        flash(t("Bu buyurtma uchun xomashyo allaqachon belgilangan."), "warning")
+    if not needs_paper_time(order, get_route(order)):
+        flash(t("Bu buyurtma uchun qogʻoz vaqtini belgilab boʻlmaydi."), "warning")
         return redirect(back)
-
-    arrived, error = validate_material_arrival(request.form, to_local(order["received_at"]))
+    form = request.form.to_dict()
+    if not form.get("paper_arrived_at"):
+        form["paper_arrived_at"] = now_input()
+    arrived, error = validate_paper_arrival(form, to_local(order["received_at"]))
     if error:
         flash(error, "danger")
         return redirect(back)
-
-    conn = get_db()
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE orders SET material_received_at = %s, updated_by = %s, updated_at = now()
-            WHERE order_id = %s;
-            """,
-            (arrived, g.user["username"], order_id),
-        )
-    conn.commit()
-    flash(t("Xomashyo kelgani belgilandi."), "success")
+    services.set_paper_arrival(order_id, arrived, g.user["username"])
+    flash(t("Qogʻoz kelgani belgilandi."), "success")
     return redirect(back)
 
 
@@ -443,6 +551,7 @@ def edit_order(order_id):
         if glue_fixed:
             form["glued"] = "yes" if order["glued"] else "no"
         data, errors = validate_order(form, {b["box_type_id"] for b in box_types}, finishing_ids)
+        apply_paper_time(form, data, box_types, get_route(order), errors)
 
         if not errors and recorded["max_boxes"] and data["quantity"] < recorded["max_boxes"]:
             errors["quantity"] = t(
@@ -472,17 +581,16 @@ def edit_order(order_id):
             "quantity": str(order["quantity"]),
             "received_at": to_input_datetime(order["received_at"]),
             "promised_date": order["promised_date"].isoformat() if order["promised_date"] else "",
-            "material_in_stock": "yes" if order["material_in_stock"] else "no",
-            "material_received_at": to_input_datetime(order["material_received_at"]),
             "finishing": order["finishing"],
             "glued": "yes" if order["glued"] else "no",
+            "paper_arrived_at": to_input_datetime(order["paper_arrived_at"]),
         }
 
     return render_template(
         "order_form.html",
-        box_types=box_types, finishing_codes=sorted(FINISHING_BOX_TYPES),
+        box_types=box_types, finishing_codes=sorted(FINISHING_BOX_TYPES), paper_codes=sorted(PAPER_BOX_TYPES),
         errors=errors, form=form, editing=order, route_locked=route_locked, glue_locked=glue_fixed,
-        routes=routes_by_type(),
+        **route_data(),
     )
 
 
@@ -538,20 +646,28 @@ def start_stage(order_id, stage_id):
         flash(t("Bu bosqich allaqachon boshlangan."), "warning")
         return redirect(back)
 
+    ask_paper = stage["code"] == "OFFSET" and needs_paper_time(order, get_route(order))
     if request.method == "GET":
-        return render_template("stage_start.html", order=order, stage=stage, now_str=now_input())
+        return render_template("stage_start.html", order=order, stage=stage, now_str=now_input(),
+                               ask_paper=ask_paper)
 
     now = local_now()
     started_at, error = validate_stage_start(request.form, to_local(order["received_at"]), now)
     if error:
         flash(error, "danger")
         return redirect(back)
+    if ask_paper:
+        # Optional: left empty when the manager does not know; the time is never guessed
+        arrived, error = validate_paper_arrival(request.form, to_local(order["received_at"]), now,
+                                                latest=started_at)
+        if error:
+            flash(error, "danger")
+            return redirect(url_for("main.start_stage", order_id=order_id, stage_id=stage_id))
+        if arrived:
+            services.set_paper_arrival(order_id, arrived, g.user["username"])
 
     try:
-        services.start_stage(
-            order_id, stage_id, single_machine_for(stage_id), started_at,
-            entry_mode_for(started_at, now), g.user["username"], source="web_form",
-        )
+        record_start(order, stage, started_at, now, source="web_form")
     except psycopg2.errors.UniqueViolation:
         flash(t("Bu bosqich allaqachon boshlangan."), "warning")
     return redirect(back)
@@ -577,7 +693,7 @@ def finish_stage(order_id, stage_id):
         data, errors = validate_stage_finish(form, to_local(stage["started_at"]), order["quantity"], now)
 
         if not errors:
-            services.finish_stage(stage["stage_event_id"], data, late=now - data["finished_at"] > LATE_ENTRY)
+            record_finish(order, stage, data, now, source="web_form")
             if services.complete_if_all_finished(order, get_route(order), g.user["username"]):
                 flash(t("Barcha bosqichlar tugadi. № {code} buyurtma tayyor!", code=order["order_code"]), "success")
             else:
@@ -597,8 +713,11 @@ def edit_stage_event(stage_event_id):
     cur = get_db().cursor()
     cur.execute(
         """
-        SELECT se.*, s.name AS stage_name,
-               o.order_code, o.received_at AS order_received_at
+        SELECT se.*, s.name AS stage_name, s.code AS stage_code,
+               o.order_code, o.received_at AS order_received_at,
+               EXISTS (SELECT 1 FROM stage_events p JOIN stages ps ON ps.stage_id = p.stage_id
+                       WHERE ps.code = 'PRESS' AND p.order_id = se.order_id
+                         AND p.started_at = se.started_at) AS has_press
         FROM stage_events se
         JOIN stages s USING (stage_id)
         JOIN orders o USING (order_id)
@@ -609,6 +728,9 @@ def edit_stage_event(stage_event_id):
     stage = cur.fetchone()
     if stage is None:
         abort(404)
+    linked_press = stage["stage_code"] == "MOUNT" and stage["has_press"]
+    if linked_press:
+        stage["stage_name"] = COMBINED_NAME
 
     machines = get_machines()
     pairs = get_stage_machine_pairs()
@@ -654,6 +776,8 @@ def edit_stage_event(stage_event_id):
                         data,
                     )
                 conn.commit()
+                if linked_press:
+                    services.update_linked_press(stage["order_id"], stage["started_at"], data)
                 flash(t("Bosqich yangilandi."), "success")
                 return redirect(url_for("main.order_detail", order_id=stage["order_id"]))
             except psycopg2.IntegrityError:

@@ -11,8 +11,8 @@ from . import services
 from .auth import login_required, owner_required
 from .db import get_db
 from .routes import (
-    FINISHING_BOX_TYPES, LATE_ENTRY, entry_mode_for, find_stage, get_box_types, get_order,
-    get_route, glue_locked, single_machine_for,
+    FINISHING_BOX_TYPES, find_stage, get_box_types, get_order,
+    get_route, glue_locked, record_finish, record_start, apply_paper_time,
 )
 from .security import csrf_token
 from .validation import (
@@ -34,8 +34,7 @@ def order_json(order, route=None):
         "quantity": order["quantity"],
         "finishing": order["finishing"],
         "glued": order["glued"],
-        "material_in_stock": order["material_in_stock"],
-        "material_received_at": _iso(order["material_received_at"]),
+        "paper_arrived_at": _iso(order["paper_arrived_at"]),
         "received_at": _iso(order["received_at"]),
         "promised_date": order["promised_date"].isoformat() if order["promised_date"] else None,
         "completed_at": _iso(order["completed_at"]),
@@ -111,6 +110,8 @@ def create_order_json():
     if form is None:
         return jsonify(error="Send a JSON object."), 400
     data, errors = _validate_order_body(form)
+    if "paper_arrived_at" in form:
+        apply_paper_time(form, data, get_box_types(), [], errors)
     if errors:
         return jsonify(errors=errors), 422
     try:
@@ -145,6 +146,8 @@ def update_order_json(order_id):
     if glue_locked(order):
         form["glued"] = "yes" if order["glued"] else "no"
     data, errors = _validate_order_body(form)
+    if "paper_arrived_at" in form:
+        apply_paper_time(form, data, get_box_types(), get_route(order), errors)
     if errors:
         return jsonify(errors=errors), 422
     try:
@@ -178,10 +181,7 @@ def start_stage_json(order_id, stage_id):
     if error:
         return jsonify(errors={"started_at": error}), 422
     try:
-        services.start_stage(
-            order_id, stage_id, single_machine_for(stage_id), started_at,
-            entry_mode_for(started_at, now), g.user["username"], source="api",
-        )
+        record_start(order, stage, started_at, now, source="api")
     except psycopg2.errors.UniqueViolation:
         return jsonify(error="This stage has already been started."), 409
     order = get_order(order_id)
@@ -202,7 +202,7 @@ def finish_stage_json(order_id, stage_id):
     data, errors = validate_stage_finish(form, to_local(stage["started_at"]), order["quantity"], now)
     if errors:
         return jsonify(errors=errors), 422
-    services.finish_stage(stage["stage_event_id"], data, late=now - data["finished_at"] > LATE_ENTRY)
+    record_finish(order, stage, data, now, source="api")
     services.complete_if_all_finished(order, get_route(order), g.user["username"])
     order = get_order(order_id)
     return jsonify(order_json(order, get_route(order)))

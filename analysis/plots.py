@@ -7,6 +7,8 @@ import matplotlib
 matplotlib.use("Agg")  # no screen needed
 import matplotlib.pyplot as plt  # noqa: E402
 
+from .data import steps as data_steps  # noqa: E402
+
 BLUE = "#257de0"
 ORANGE = "#f47230"
 GRID = "#e5e5e5"
@@ -51,7 +53,8 @@ def collection_progress(stages, orders, out_dir):
 
 
 def stage_durations(stages, out_dir):
-    data = stages[stages["duration_plausible"]]
+    data = data_steps(stages)
+    data = data[data["duration_plausible"]]
     groups = [(s, g["duration_hours"].to_numpy()) for s, g in data.groupby("stage") if len(g) >= 2]
     if not groups:
         return None
@@ -74,23 +77,23 @@ def lead_time_by_box_type(orders, out_dir):
     return _save(fig, out_dir, "03_lead_time_by_box_type.png")
 
 
-def lead_time_by_material(orders, out_dir):
-    done = orders[orders["completed"]]
+def waits_before_start(orders, out_dir):
+    """Days waiting for paper (colour/micro) and days waiting in the queue (all orders)."""
     groups = [
-        ("in stock", done.loc[done["material_in_stock"], "lead_days"].to_numpy()),
-        ("not in stock", done.loc[~done["material_in_stock"], "lead_days"].to_numpy()),
+        ("paper\n(colour / micro)", orders["paper_wait_days"].dropna().to_numpy()),
+        ("queue\n(all box types)", orders["queue_wait_days"].dropna().to_numpy()),
     ]
     if any(len(g) < 2 for _, g in groups):
         return None
     fig, ax = plt.subplots(figsize=(6, 4))
     parts = ax.boxplot([g for _, g in groups], tick_labels=[l for l, _ in groups],
                        patch_artist=True, widths=0.5)
-    for box, color in zip(parts["boxes"], (BLUE, ORANGE)):
+    for box, color in zip(parts["boxes"], (ORANGE, BLUE)):
         box.set(facecolor=color, alpha=0.35, edgecolor=color)
-    for median, color in zip(parts["medians"], (BLUE, ORANGE)):
+    for median, color in zip(parts["medians"], (ORANGE, BLUE)):
         median.set(color=color, linewidth=2)
-    _style(ax, "Lead time: material in stock at receipt?", "", "Days")
-    return _save(fig, out_dir, "04_lead_time_by_material.png")
+    _style(ax, "Waiting before the first stage", "", "Days")
+    return _save(fig, out_dir, "04_waits_before_start.png")
 
 
 def defect_rate_by_box_type(orders, out_dir):
@@ -142,7 +145,7 @@ def make_all(orders, stages, evaluation, out_dir):
         collection_progress(stages, orders, out_dir),
         stage_durations(stages, out_dir),
         lead_time_by_box_type(orders, out_dir),
-        lead_time_by_material(orders, out_dir),
+        waits_before_start(orders, out_dir),
         defect_rate_by_box_type(orders, out_dir),
         machine_busy_hours(stages, out_dir),
         predicted_vs_actual(evaluation, out_dir),

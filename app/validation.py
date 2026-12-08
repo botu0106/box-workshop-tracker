@@ -110,38 +110,12 @@ def validate_order(form, valid_box_type_ids, finishing_box_type_ids=frozenset(),
         errors["glued"] = t("Yelimlanadimi yoki yoʻqmi, belgilang.")
     data["glued"] = glued != "no"
 
-    stock = form.get("material_in_stock")
-    if stock not in ("yes", "no"):
-        errors["material_in_stock"] = t("Xomashyo omborda bor-yoʻqligini belgilang.")
-    data["material_in_stock"] = stock == "yes"
-
-    # Arrival of missing material: optional, only when it was not in stock
-    data["material_received_at"] = None
-    if stock == "no" and form.get("material_received_at") and received_at:
-        arrived, error = validate_material_arrival(form, received_at, now)
-        if error:
-            errors["material_received_at"] = error
-        data["material_received_at"] = arrived
-
     entered_by = (form.get("entered_by") or "").strip()
     if not entered_by:
         errors["entered_by"] = t("Kiritgan shaxs koʻrsatilmagan.")
     data["entered_by"] = entered_by
 
     return data, errors
-
-
-def validate_material_arrival(form, received_at, now=None):
-    """Check when missing material arrived. Returns (material_received_at, error)."""
-    now = now or local_now()
-    arrived = _parse_datetime(form.get("material_received_at"))
-    if arrived is None:
-        return None, t("Xomashyo kelgan sana va vaqtni toʻgʻri kiriting.")
-    if arrived > now + timedelta(minutes=5):
-        return None, t("Xomashyo kelgan vaqt kelajakda boʻlishi mumkin emas.")
-    if arrived < received_at:
-        return None, t("Xomashyo buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas.")
-    return arrived, None
 
 
 def validate_stage_start(form, received_at, now=None):
@@ -158,6 +132,28 @@ def validate_stage_start(form, received_at, now=None):
     if started_at < received_at:
         return None, t("Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas.")
     return started_at, None
+
+
+def validate_paper_arrival(form, received_at, now=None, latest=None):
+    """Check when the offset paper arrived. Returns (paper_arrived_at, error).
+
+    An empty field means "not known" (None, no error): the time is never guessed.
+    latest: the paper cannot arrive after printing has started.
+    """
+    now = now or local_now()
+    raw = form.get("paper_arrived_at") or ""
+    if raw == "":
+        return None, None
+    arrived = _parse_datetime(raw)
+    if arrived is None:
+        return None, t("Qogʻoz kelgan sana va vaqtni toʻgʻri kiriting.")
+    if arrived > now + timedelta(minutes=5):
+        return None, t("Qogʻoz kelgan vaqt kelajakda boʻlishi mumkin emas.")
+    if received_at and arrived < received_at:
+        return None, t("Qogʻoz buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas.")
+    if latest and arrived > latest:
+        return None, t("Qogʻoz bosma boshlanganidan keyin kelgan boʻlishi mumkin emas.")
+    return arrived, None
 
 
 def validate_stage_finish(form, started_at, quantity, now=None):

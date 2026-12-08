@@ -53,10 +53,9 @@ X-CSRF-Token: <token>
   "box_type": "OFFSET",            // PLAIN | STENCIL | OFFSET | MICRO
   "quantity": 1500,
   "received_at": "2026-11-25T09:30",
-  "material_in_stock": false,
-  "material_received_at": null,     // optional, only when material was not in stock
   "finishing": "laminate",          // none | laminate | lacquer (OFFSET and MICRO only)
   "glued": true,                    // optional, default true; false = box locks with tabs, no gluing stage
+  "paper_arrived_at": null,         // optional, OFFSET and MICRO only: when the offset paper arrived
   "promised_date": "2026-12-01"     // optional
 }
 
@@ -127,8 +126,7 @@ finished, the order is completed automatically (`status: "completed"`).
   "quantity": 1500,
   "finishing": "laminate",
   "glued": true,
-  "material_in_stock": false,
-  "material_received_at": "2026-11-26T11:00",
+  "paper_arrived_at": "2026-11-26T10:00",
   "received_at": "2026-11-25T09:30",
   "promised_date": "2026-12-01",
   "completed_at": null,
@@ -136,12 +134,20 @@ finished, the order is completed automatically (`status: "completed"`).
   "entered_by": "manager",
   "url": "/api/v1/orders/42",
   "stages": [
-    {"stage_id": 2, "code": "PAPERCUT", "name": "Qogʻoz kesish", "machine": "M02",
-     "started_at": "2026-11-26T11:30", "finished_at": "2026-11-26T12:10",
-     "boxes_completed": 1500, "boxes_defective": 0, "operators": 1, "status": "finished"}
+    {"stage_id": 4, "code": "OFFSET", "name": "Ofset bosma", "machine": "M04",
+     "started_at": "2026-11-26T11:30", "finished_at": "2026-11-26T15:10",
+     "boxes_completed": 1500, "boxes_defective": 0, "operators": 3, "status": "finished"}
   ]
 }
 ```
+
+The glue roller (`MOUNT`) and the press (`PRESS`) run together with one crew, so an order
+shows them as one stage, code `MOUNT`, name "Kleyval + press". Starting or finishing it
+records both stages with the same times; defects are stored on `MOUNT` only. When `OFFSET`
+finishes, `DRYING` starts at the same moment and only has to be finished.
+
+`paper_arrived_at` cannot be before `received_at` or after printing (`OFFSET`) started.
+Leave it out of a PUT body to keep the stored value.
 
 Times are in workshop time (Asia/Tashkent), ISO 8601 without timezone.
 

@@ -56,9 +56,8 @@ erDiagram
         int quantity "> 0"
         timestamptz received_at
         date promised_date
-        boolean material_in_stock
-        timestamptz material_received_at
         text finishing "none | laminate | lacquer"
+        timestamptz paper_arrived_at "colour and micro only"
         int open_orders_at_receipt
         timestamptz completed_at
         text completed_by

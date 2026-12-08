@@ -9,10 +9,10 @@ import pandas as pd
 ROUTES = {
     "PLAIN": ["CORRUGATE", "MOUNT", "PRESS", "DIECUT", "GLUING"],
     "STENCIL": ["CORRUGATE", "MOUNT", "PRESS", "STENCIL", "DIECUT", "GLUING"],
-    "OFFSET": ["PAPERCUT", "OFFSET", "DRYING", "CORRUGATE", "MOUNT", "PRESS", "DIECUT", "GLUING"],
-    "MICRO": ["PAPERCUT", "OFFSET", "DRYING", "DIECUT", "GLUING"],
+    "OFFSET": ["OFFSET", "DRYING", "CORRUGATE", "MOUNT", "PRESS", "DIECUT", "GLUING"],
+    "MICRO": ["OFFSET", "DRYING", "DIECUT"],
 }
-MACHINES = {"CORRUGATE": "M01", "PAPERCUT": "M02", "STENCIL": "M03", "OFFSET": "M04",
+MACHINES = {"CORRUGATE": "M01", "STENCIL": "M03", "OFFSET": "M04",
             "PRESS": "M07", "DIECUT": "M08", "MOUNT": "M09", "GLUING": "M10"}
 
 
@@ -25,9 +25,11 @@ def make_tables(n_orders=60, seed=0, start="2026-11-16 09:00"):
         received += pd.Timedelta(hours=float(rng.uniform(1, 6)))
         box = rng.choice(list(ROUTES))
         quantity = int(rng.choice([1000, 1500, 2000, 3000]))
-        in_stock = bool(rng.random() < 0.7)
-        clock = received + pd.Timedelta(days=0 if in_stock else float(rng.uniform(1, 3)))
-        material_received = None if in_stock else clock
+        paper_arrived = None
+        clock = received
+        if box in ("OFFSET", "MICRO"):
+            clock = paper_arrived = received + pd.Timedelta(days=float(rng.uniform(0.5, 4)))
+        clock += pd.Timedelta(hours=float(rng.uniform(0, 48)))  # waiting in the queue
         defective_total = 0
         for code in ROUTES[box]:
             hours = float(rng.uniform(0.5, 3)) * quantity / 1000
@@ -48,8 +50,7 @@ def make_tables(n_orders=60, seed=0, start="2026-11-16 09:00"):
         orders.append({
             "order_id": order_id, "order_code": f"S-{order_id}", "box_code": box,
             "box_type": box.title(), "quantity": quantity, "received_at": received,
-            "promised_date": None, "material_in_stock": in_stock,
-            "material_received_at": material_received, "finishing": "none",
+            "promised_date": None, "finishing": "none", "paper_arrived_at": paper_arrived,
             "open_orders_at_receipt": int(rng.integers(0, 6)), "completed_at": clock,
             "created_at": received,
         })

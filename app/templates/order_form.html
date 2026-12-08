@@ -24,16 +24,47 @@
       {{ err(errors, 'order_code') }}
     </div>
 
-    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
+    <fieldset class="fsec plain-set">
       <legend class="fl">{{ _('Quti turi') }}</legend>
       <div class="chips c4">
         {% for b in box_types %}
-          {{ chip('box_type_id', b.box_type_id, _(b.name), form.get('box_type_id') == b.box_type_id|string, route_locked, 'data-code="' ~ b.code ~ '" required') }}
+          {{ chip('box_type_id', b.box_type_id, _(b.name), form.get('box_type_id') == b.box_type_id|string, route_locked, True, b.code) }}
         {% endfor %}
       </div>
       {% if route_locked %}<input type="hidden" name="box_type_id" value="{{ form.get('box_type_id') }}">{% endif %}
       {{ err(errors, 'box_type_id') }}
     </fieldset>
+
+    <fieldset class="fsec plain-set" id="finishing-group" hidden>
+      <legend class="fl">{{ _('Laminatsiya yoki lak?') }}</legend>
+      <div class="chips c3">
+        {% for value, label in [('none', _('Yoʻq')), ('laminate', _('Laminatsiya')), ('lacquer', _('Lak'))] %}
+          {{ chip('finishing', value, label, form.get('finishing', 'none') == value, route_locked) }}
+        {% endfor %}
+      </div>
+      {% if route_locked %}<input type="hidden" name="finishing" value="{{ form.get('finishing', 'none') }}">{% endif %}
+      {{ err(errors, 'finishing') }}
+    </fieldset>
+
+    <fieldset class="fsec plain-set" id="glue-group" hidden>
+      <legend class="fl">{{ _('Quti yelimlanadimi?') }}</legend>
+      <div class="chips c2">
+        {{ chip('glued', 'yes', _('Ha, yelimlanadi'), form.get('glued', 'yes') == 'yes', glue_locked) }}
+        {{ chip('glued', 'no', _('Yoʻq, qulfli'), form.get('glued', 'yes') == 'no', glue_locked) }}
+      </div>
+      {% if glue_locked %}<input type="hidden" name="glued" value="{{ form.get('glued', 'yes') }}">{% endif %}
+      <div class="help">{{ _('Tishchalar bilan yigʻiladigan qutilarda yelimlash bosqichi boʻlmaydi.') }}</div>
+      {{ err(errors, 'glued') }}
+    </fieldset>
+
+    {% if editing %}
+    <div class="fsec" id="paper-group" hidden>
+      <label class="fl" for="paper_arrived_at">{{ _('Ofset qogʻozi qachon keldi?') }} <small>{{ _('nomaʼlum boʻlsa, boʻsh qoldiring') }}</small></label>
+      <input id="paper_arrived_at" name="paper_arrived_at" type="datetime-local" class="inp"
+             value="{{ form.get('paper_arrived_at', '') }}" {{ invalid(errors, 'paper_arrived_at') }}>
+      {{ err(errors, 'paper_arrived_at') }}
+    </div>
+    {% endif %}
 
     <div class="fsec">
       <label class="fl" for="quantity">{{ _('Soni') }} <small>{{ _('dona') }}</small></label>
@@ -54,42 +85,7 @@
       {{ err(errors, 'received_at') }}
     </div>
 
-    <fieldset class="fsec" id="finishing-group" style="border:0;padding:0;margin-left:0;margin-right:0">
-      <legend class="fl">{{ _('Pardoz') }} <small>{{ _('faqat rangli va mikro qutilar uchun') }}</small></legend>
-      <div class="chips c3">
-        {% for value, label in [('none', _('Yoʻq')), ('laminate', _('Laminatsiya')), ('lacquer', _('Lak'))] %}
-          {{ chip('finishing', value, label, form.get('finishing', 'none') == value, route_locked) }}
-        {% endfor %}
-      </div>
-      {% if route_locked %}<input type="hidden" name="finishing" value="{{ form.get('finishing', 'none') }}">{% endif %}
-      {{ err(errors, 'finishing') }}
-    </fieldset>
 
-    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
-      <legend class="fl">{{ _('Quti yelimlanadimi?') }}</legend>
-      <div class="chips c2">
-        {{ chip('glued', 'yes', _('Ha, yelimlanadi'), form.get('glued', 'yes') == 'yes', glue_locked) }}
-        {{ chip('glued', 'no', _('Yoʻq, qulfli'), form.get('glued', 'yes') == 'no', glue_locked) }}
-      </div>
-      {% if glue_locked %}<input type="hidden" name="glued" value="{{ form.get('glued', 'yes') }}">{% endif %}
-      <div class="help">{{ _('Tishchalar bilan yigʻiladigan qutilarda yelimlash bosqichi boʻlmaydi.') }}</div>
-      {{ err(errors, 'glued') }}
-    </fieldset>
-
-    <fieldset class="fsec" style="border:0;padding:0;margin-left:0;margin-right:0">
-      <legend class="fl">{{ _('Xomashyo omborda bormi?') }}</legend>
-      <div class="chips c2">
-        {{ chip('material_in_stock', 'yes', _('Ha, bor'), form.get('material_in_stock') == 'yes', False, 'required') }}
-        {{ chip('material_in_stock', 'no', _('Yoʻq, kutilmoqda'), form.get('material_in_stock') == 'no') }}
-      </div>
-      {{ err(errors, 'material_in_stock') }}
-      <div class="sub-box" id="material-arrival">
-        <label class="fl" for="material_received_at" style="font-size:.9rem">{{ _('Xomashyo kelgan vaqt') }} <small>{{ _('kelganda keyin ham belgilash mumkin') }}</small></label>
-        <input id="material_received_at" name="material_received_at" type="datetime-local" class="inp"
-               value="{{ form.get('material_received_at', '') }}" {{ invalid(errors, 'material_received_at') }}>
-        {{ err(errors, 'material_received_at') }}
-      </div>
-    </fieldset>
 
     <div class="fsec">
       <label class="fl" for="promised_date">{{ _('Mijozga qachon tayyor boʻladi deb aytildi?') }}</label>
@@ -122,10 +118,12 @@
 {% block scripts %}
 <script id="form-data" type="application/json">{{ {
   'routes': routes,
+  'glue_codes': glue_codes,
+  'paper_codes': paper_codes,
   'finishing_codes': finishing_codes,
   'labels': {
     'finishing': _('pardoz'), 'off': _('tanlanmagan'), 'glued': _('yelimlanadi'), 'unglued': _('yelimsiz'),
-    'days': _('kun'), 'waiting': _('Xomashyo kutilayotgani uchun koʻproq boʻlishi mumkin'),
+    'days': _('kun'),
     'baseline': _('Shu turdagi tayyor buyurtmalar medianasi'), 'model': _('Model hisobi'), 'pick': _('Quti turini tanlang'),
   },
   'estimate_url': url_for('dashboard.estimate_json'),

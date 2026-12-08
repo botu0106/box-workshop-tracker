@@ -12,6 +12,13 @@
     <input id="started_at" name="started_at" type="datetime-local" class="inp" required value="{{ now_str }}">
     <div class="help">{{ _('Bosqich oldinroq boshlangan boʻlsa, vaqtini oʻzgartiring.') }}</div>
   </div>
+  {% if ask_paper %}
+  <div class="fsec">
+    <label class="fl" for="paper_arrived_at">{{ _('Ofset qogʻozi qachon keldi?') }}</label>
+    <input id="paper_arrived_at" name="paper_arrived_at" type="datetime-local" class="inp">
+    <div class="help">{{ _('Qogʻoz kelgani belgilanmagan. Bilmasangiz, boʻsh qoldiring.') }}</div>
+  </div>
+  {% endif %}
   <div class="factions">
     <a class="b b-line" href="{{ url_for('main.order_detail', order_id=order.order_id) }}">{{ _('Bekor qilish') }}</a>
     <button class="b b-main">{{ _('Boshlash') }}</button>

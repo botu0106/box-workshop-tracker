@@ -55,10 +55,14 @@ Each module assesses different work, documented in its own folder.
 
 ## Features
 
-- Overview page: what every machine is doing now, orders due soon or waiting for material,
+- Overview page: what every machine is doing now, orders due soon, orders not started yet,
   this week's output and recent activity
-- Orders with box type, quantity, finishing, gluing, material availability and arrival time;
-  the order form previews the stages and estimates the lead time while it is filled in
+- Orders with box type, quantity, finishing (colour and micro boxes) and gluing; the order
+  form previews the stages and estimates the lead time while it is filled in
+- Colour and micro orders: one tap records when the offset paper arrived, so waiting for
+  paper and waiting in the queue are measured separately
+- The glue roller and the press, which run together with one crew, are recorded as one step;
+  drying starts by itself when offset printing finishes, so only "dry" is marked
 - Route checklist per box type: one Start and one Finish button per stage; the machine is
   filled in automatically; each stage can be recorded once; the order completes itself
   after the last stage

@@ -35,8 +35,6 @@ EN = {
     "Boshlanmagan": "Not started",
     "Ha": "Yes",
     "Yoʻq": "No",
-    "Bor": "In stock",
-    "Kutilmoqda": "Waiting",
     "Xatolik": "Error",
     "Keyingi": "Next",
     "Oldingi": "Previous",
@@ -61,8 +59,8 @@ EN = {
     "ishlab chiqarish nazorati": "production tracking",
     "Ishlab chiqarish jarayonlarini boshqarish va monitoring qilish tizimi.":
         "A system for managing and monitoring production.",
-    "Buyurtmalarni kuzatish, ishlab chiqarish bosqichlarini nazorat qilish, xomashyo hisobini yuritish va ishlab chiqarish samaradorligini tahlil qilish — barchasi yagona platformada.":
-        "Track orders, follow every production stage, keep an eye on materials and analyse how well production runs — all in one place.",
+    "Buyurtmalarni kuzatish, ishlab chiqarish bosqichlarini nazorat qilish va ishlab chiqarish samaradorligini tahlil qilish — barchasi yagona platformada.":
+        "Track orders, follow every production stage and analyse how well production runs — all in one place.",
     "Xizmatimizdan foydalanish va jamoamizning bir qismiga aylanish uchun tizimga kiring.":
         "Sign in to use the system and join the team.",
     "Kirish": "Sign in",
@@ -98,7 +96,29 @@ EN = {
     "Buyurtma qoʻshish": "Add order",
     "Bugun tayyor": "Done today",
     "Muddati yaqin": "Due soon",
-    "Xomashyo kutilmoqda": "Waiting for material",
+    "Hali boshlanmagan": "Not started yet",
+    "Qogʻoz kutilmoqda · {n} kun": "Waiting for paper · {n} days",
+    "Ofset qogʻozi kutilmoqda": "Waiting for offset paper",
+    "{n} kundan beri": "for {n} days",
+    "Bugun qabul qilingan": "Received today",
+    "Qogʻoz keldi": "Paper arrived",
+    "Qogʻoz qachon keldi?": "When did the paper arrive?",
+    "Ofset qogʻozi qachon keldi?": "When did the offset paper arrive?",
+    "Qogʻoz kelgani belgilanmagan. Bilmasangiz, boʻsh qoldiring.": "The paper arrival is not recorded. Leave it empty if you do not know.",
+    "nomaʼlum boʻlsa, boʻsh qoldiring": "leave empty if unknown",
+    "Qogʻoz": "Paper",
+    "{n} kundan beri qogʻoz kutmoqda": "waiting for paper for {n} days",
+    "Hammasi joyida: muddati yaqin yoki qogʻoz kutayotgan buyurtma yoʻq.": "All good: no orders are due soon or waiting for paper.",
+    "ofset qogʻozi keldi": "offset paper arrived",
+    "Qogʻoz kelgani belgilandi.": "Paper arrival recorded.",
+    "Bu buyurtma uchun qogʻoz vaqtini belgilab boʻlmaydi.": "The paper time cannot be recorded for this order.",
+    "Qogʻoz kelgan sana va vaqtni toʻgʻri kiriting.": "Enter a valid paper arrival date and time.",
+    "Qogʻoz kelgan vaqt kelajakda boʻlishi mumkin emas.": "The paper arrival time cannot be in the future.",
+    "Qogʻoz buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas.": "The paper cannot arrive before the order was received.",
+    "Qogʻoz bosma boshlanganidan keyin kelgan boʻlishi mumkin emas.": "The paper cannot arrive after printing started.",
+    "Laminatsiya yoki lak?": "Lamination or lacquer?",
+    "Quridi": "Dry",
+    "Kleyval + press": "Glue roller + press",
     "Hozir stanoklarda": "On the machines now",
     "Oxirgi ish: {time} da tugadi": "Last job finished at {time}",
     "Hali ishlatilmagan": "Not used yet",
@@ -110,10 +130,6 @@ EN = {
     "Bugun": "Today",
     "Ertaga": "Tomorrow",
     "Vaʼda: {date}": "Promised: {date}",
-    "Xomashyo": "Material",
-    "{n} kundan beri xomashyo kutmoqda": "waiting for material for {n} days",
-    "Hammasi joyida: muddati yaqin yoki xomashyo kutayotgan buyurtma yoʻq.":
-        "All good: no orders are due soon or waiting for material.",
     "Shu hafta": "This week",
     "Qutilar": "Boxes",
     "Brak": "Defects",
@@ -124,7 +140,6 @@ EN = {
     "{stage} boshlandi": "{stage} started",
     "{stage} tugadi": "{stage} finished",
     "brak {n}": "defects {n}",
-    "xomashyo keldi": "material arrived",
     "tayyor boʻldi · {n} dona": "completed · {n} pcs",
 
     # Order list
@@ -138,7 +153,6 @@ EN = {
     "Muddat: bugun": "Due: today",
     "Muddat: ertaga": "Due: tomorrow",
     "Muddat: {date}": "Due: {date}",
-    "Xomashyo kutilmoqda · {n} kun": "Waiting for material · {n} days",
 
     # Order page
     "Buyurtmaga qaytish": "Back to the order",
@@ -162,8 +176,6 @@ EN = {
     "Oxirgi bosqich tugaganda buyurtma oʻzi «Tayyor» boʻladi.":
         "When the last stage is finished, the order becomes “Done” by itself.",
     "Buyurtma tayyor": "Order completed",
-    "Xomashyo qachon keldi?": "When did the material arrive?",
-    "Xomashyo keldi": "Material arrived",
     "Muddat": "Due date",
     "Mijozga vaʼda": "Promised to the client",
     "Yana {n} ta bosqich qoldi": "{n} stages left",
@@ -174,8 +186,6 @@ EN = {
     "Pardoz": "Finishing",
     "Pardozsiz": "No finishing",
     "Yelimlanadi": "Glued",
-    "Omborda bor edi": "Was in stock",
-    "Keldi: {time}": "Arrived: {time}",
     "Vaʼda sanasi": "Promised date",
     "Kiritgan": "Entered by",
     "Tayyor boʻlgunicha": "Until done",
@@ -193,7 +203,6 @@ EN = {
     "masalan, 115": "for example, 115",
     "Mijoz ismini yozmang — faqat raqam yoki kod.": "Do not write the client's name — only a number or code.",
     "Qachon qabul qilindi?": "When was it received?",
-    "faqat rangli va mikro qutilar uchun": "only for colour and micro boxes",
     "Laminatsiya": "Lamination",
     "Lak": "Lacquer",
     "Quti yelimlanadimi?": "Is the box glued?",
@@ -201,11 +210,6 @@ EN = {
     "Yoʻq, qulfli": "No, tab-locked",
     "Tishchalar bilan yigʻiladigan qutilarda yelimlash bosqichi boʻlmaydi.":
         "Boxes that lock with tabs have no gluing stage.",
-    "Xomashyo omborda bormi?": "Is the material in stock?",
-    "Ha, bor": "Yes",
-    "Yoʻq, kutilmoqda": "No, waiting",
-    "Xomashyo kelgan vaqt": "Material arrival time",
-    "kelganda keyin ham belgilash mumkin": "can also be set later",
     "Mijozga qachon tayyor boʻladi deb aytildi?": "When was the client told it would be ready?",
     "3 kundan keyin": "In 3 days",
     "1 haftadan keyin": "In 1 week",
@@ -217,7 +221,6 @@ EN = {
     "tanlanmagan": "not chosen",
     "yelimlanadi": "glued",
     "yelimsiz": "no glue",
-    "Xomashyo kutilayotgani uchun koʻproq boʻlishi mumkin": "May take longer because the material is not here yet",
     "Shu turdagi tayyor buyurtmalar medianasi": "Median of completed orders of this type",
     "Model hisobi": "Model estimate",
 
@@ -372,8 +375,6 @@ EN = {
     "Bosqich yozuvi oʻchirildi.": "Stage record deleted.",
     "Bu bosqich allaqachon boshlangan.": "This stage has already started.",
     "Bu bosqichni hozir tugatib boʻlmaydi.": "This stage cannot be finished now.",
-    "Bu buyurtma uchun xomashyo allaqachon belgilangan.": "Material is already recorded for this order.",
-    "Xomashyo kelgani belgilandi.": "Material arrival recorded.",
     "Maʼlumotlar bazasi bu oʻzgarishni qabul qilmadi. Qiymatlarni tekshiring.":
         "The database did not accept this change. Check the values.",
 
@@ -399,12 +400,7 @@ EN = {
         "The promised date cannot be before the date received.",
     "Pardoz turini tanlang.": "Choose the finishing.",
     "Yelimlanadimi yoki yoʻqmi, belgilang.": "Choose whether the box is glued.",
-    "Xomashyo omborda bor-yoʻqligini belgilang.": "Choose whether the material is in stock.",
     "Kiritgan shaxs koʻrsatilmagan.": "The person entering the data is missing.",
-    "Xomashyo kelgan sana va vaqtni toʻgʻri kiriting.": "Enter a valid material arrival date and time.",
-    "Xomashyo kelgan vaqt kelajakda boʻlishi mumkin emas.": "The material arrival time cannot be in the future.",
-    "Xomashyo buyurtma qabul qilinishidan oldin kelgan boʻlishi mumkin emas.":
-        "The material cannot arrive before the order was received.",
     "Boshlanish sana va vaqtini toʻgʻri kiriting.": "Enter a valid start date and time.",
     "Boshlanish vaqti kelajakda boʻlishi mumkin emas.": "The start time cannot be in the future.",
     "Bosqich buyurtma qabul qilinishidan oldin boshlanishi mumkin emas.":
@@ -465,11 +461,12 @@ EN = {
 
 # English needs the singular when the number is 1 ("1 day", not "1 days")
 EN_ONE = {
+    "Qogʻoz kutilmoqda · {n} kun": "Waiting for paper · {n} day",
+    "{n} kundan beri": "for {n} day",
+    "{n} kundan beri qogʻoz kutmoqda": "waiting for paper for {n} day",
     "{n} kun": "{n} day",
     "{n} operator": "{n} operator",
     "Yana {n} ta bosqich qoldi": "{n} stage left",
-    "{n} kundan beri xomashyo kutmoqda": "waiting for material for {n} day",
-    "Xomashyo kutilmoqda · {n} kun": "Waiting for material · {n} day",
     "shu oy {n} ta yozuv": "{n} record this month",
     "Yana {n} ta stanok boʻsh": "{n} more machine is idle",
 }

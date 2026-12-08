@@ -17,21 +17,24 @@
     return input ? input.dataset.code : null;
   }
 
-  // Lamination / lacquer is offered only for colour and micro boxes
+  // Lamination / lacquer is asked only for colour and micro boxes,
+  // the gluing question only for box types whose route has hand gluing
   const finishingGroup = document.getElementById("finishing-group");
-  function updateFinishing() {
-    const show = data.finishing_codes.includes(boxCode());
-    finishingGroup.hidden = !show;
-    if (!show && !form.querySelector('input[name="finishing"]:disabled')) {
-      form.querySelector('input[name="finishing"][value="none"]').checked = true;
-    }
+  const glueGroup = document.getElementById("glue-group");
+  function resetTo(name, value) {
+    const input = form.querySelector('input[name="' + name + '"][value="' + value + '"]');
+    if (input && !input.disabled) input.checked = true;
   }
-
-  // Arrival time is asked only when the material was not in stock
-  const arrival = document.getElementById("material-arrival");
-  function updateArrival() {
-    const noStock = picked("material_in_stock") && picked("material_in_stock").value === "no";
-    arrival.hidden = !noStock;
+  function updateQuestions() {
+    const code = boxCode();
+    const finishing = data.finishing_codes.includes(code);
+    const glue = data.glue_codes.includes(code);
+    finishingGroup.hidden = !finishing;
+    glueGroup.hidden = !glue;
+    const paperGroup = document.getElementById("paper-group");  // only when editing
+    if (paperGroup) paperGroup.hidden = !data.paper_codes.includes(code);
+    if (!finishing) resetTo("finishing", "none");
+    if (!glue) resetTo("glued", "yes");
   }
 
   function updateRoute() {
@@ -77,21 +80,17 @@
       const code = boxCode();
       const quantity = document.getElementById("quantity").value.trim();
       if (!code || !/^\d+$/.test(quantity)) { estimateBox.hidden = true; return; }
-      const stock = picked("material_in_stock");
       const params = new URLSearchParams({
         box_code: code,
         quantity: quantity,
         finishing: (picked("finishing") || {}).value || "none",
-        material: stock && stock.value === "no" ? "no" : "yes",
       });
       fetch(data.estimate_url + "?" + params.toString(), { headers: { "X-Requested-With": "fetch" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (result) {
           if (!result || result.days === undefined || result.days === null) { estimateBox.hidden = true; return; }
           document.getElementById("estimate-days").textContent = "≈ " + result.days + " " + L.days;
-          let note = result.status === "ok" ? L.model : L.baseline;
-          if (stock && stock.value === "no") note += ". " + L.waiting;
-          document.getElementById("estimate-note").textContent = note;
+          document.getElementById("estimate-note").textContent = result.status === "ok" ? L.model : L.baseline;
           estimateBox.hidden = false;
         })
         .catch(function () { estimateBox.hidden = true; });
@@ -111,12 +110,14 @@
   });
 
   function refresh() {
-    updateFinishing();
-    updateArrival();
+    updateQuestions();
     updateRoute();
     updateEstimate();
   }
   form.addEventListener("change", refresh);
+  form.addEventListener("input", function (event) {
+    if (event.target.type === "radio") refresh();
+  });
   document.getElementById("quantity").addEventListener("input", updateEstimate);
   refresh();
 })();

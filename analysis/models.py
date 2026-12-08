@@ -14,7 +14,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
 FEATURES_CATEGORICAL = ["box_code", "finishing"]
-FEATURES_NUMERIC = ["quantity", "open_orders_at_receipt", "material_in_stock"]
+FEATURES_NUMERIC = ["quantity", "open_orders_at_receipt"]
 TARGET = "lead_days"
 MIN_TRAIN = 8
 MIN_TEST = 3
@@ -72,9 +72,7 @@ def make_models():
 
 
 def _features(frame):
-    X = frame[FEATURES_CATEGORICAL + FEATURES_NUMERIC].copy()
-    X["material_in_stock"] = X["material_in_stock"].astype(int)
-    return X
+    return frame[FEATURES_CATEGORICAL + FEATURES_NUMERIC].copy()
 
 
 def metrics(y_true, y_pred):

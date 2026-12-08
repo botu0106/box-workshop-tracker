@@ -63,8 +63,11 @@ def summarise(orders, stages, now, days=30):
     previous = _period_figures(orders, start - timedelta(days=days), start)
 
     plausible = stages[stages["finished_at"].notna() & stages["duration_plausible"]]
-    stage_hours = plausible.groupby("stage")["duration_hours"]
-    in_period = stages[stages["finished_at"].notna() & (stages["finished_at"] >= start)]
+    # Stage figures count "Kleyval + press" once; machine hours count both machines
+    step_rows = data.steps(plausible)
+    stage_hours = step_rows.groupby("stage")["duration_hours"]
+    finished_steps = data.steps(stages)
+    in_period = finished_steps[finished_steps["finished_at"].notna() & (finished_steps["finished_at"] >= start)]
     defects_by_stage = in_period.groupby("stage")["boxes_defective"].sum()
     defects_by_stage = defects_by_stage[defects_by_stage > 0]
     busy = (plausible[plausible["finished_at"] >= start]
@@ -149,7 +152,6 @@ def _forecast_input(args, box_types):
         "box_code": args.get("box_code", ""),
         "quantity": args.get("quantity", ""),
         "finishing": args.get("finishing", "none"),
-        "material": args.get("material", "yes"),
     }
     codes = {b["code"] for b in box_types}
     try:
@@ -165,7 +167,6 @@ def _forecast_input(args, box_types):
         "box_code": form["box_code"],
         "quantity": quantity,
         "finishing": finishing,
-        "material_in_stock": form["material"] == "yes",
     }, form
 
 

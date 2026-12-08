@@ -61,7 +61,12 @@ def _test_line(t):
     if t["status"] != "ok":
         return f"- **{t['question']}**: not enough data (group sizes: {t['group_sizes']})."
     verdict = "significant" if t["significant"] else "not significant"
-    detail = f"r = {t['r']}" if "r" in t else f"statistic = {t['statistic']}"
+    if "r" in t:
+        detail = f"r = {t['r']}"
+    elif "rho" in t:
+        detail = f"rho = {t['rho']}"
+    else:
+        detail = f"statistic = {t['statistic']}"
     return (f"- **{t['question']}**: {t['test']}, {detail}, p {_p(t['p_value'])} "
             f"({verdict} at α = 0.05). Group sizes: {t['group_sizes']}.")
 
@@ -79,16 +84,18 @@ def render_report(r):
         f"- Stage records: {q['stage_records']} (finished: {q['finished_stages']})",
         f"- Stage durations excluded as implausible (< {data.MIN_PLAUSIBLE_STAGE_MINUTES} min): "
         f"{q['implausible_durations']}",
-        f"- Orders with a recorded material arrival time: {q['material_waits_recorded']}",
+        f"- Orders with at least one stage started: {q['orders_started']}",
+        f"- Colour/micro orders with a recorded paper arrival: {q['paper_arrivals_recorded']}",
         f"- Share of stage records entered later: {q['late_entry_share']}",
         f"- Collection period: {q['first_order']} – {q['last_order']}", "",
         "## Hypothesis tests", "",
     ]
     tests = r["tests"]
-    lines.append(_test_line(tests["lead_time_by_material"]))
+    lines.append(_test_line(tests["paper_vs_queue_wait"]))
+    lines.append(_test_line(tests["paper_wait_vs_lead_time"]))
+    lines.append(_test_line(tests["queue_wait_vs_workload"]))
     lines.append(_test_line(tests["defect_rate_by_box_type"]))
     lines.append(_test_line(tests["quantity_vs_lead_time"]))
-    lines.append(_test_line(tests["material_wait_vs_lead_time"]))
     lines += [_test_line(t) for t in tests["duration_by_operators"]] or [
         "- Stage duration by operators: no stages with operator counts yet."]
     lines += ["", "Tests show association, not cause. With small samples the normality "
@@ -103,8 +110,8 @@ def render_report(r):
         lines += [
             f"Chronological split: {p['train_orders']} training orders (all completed before "
             f"{p['test_period_starts'][:16]}), {p['test_orders']} test orders. "
-            "Features are only those known at receipt; the material waiting time is "
-            "known later and is therefore not used for prediction.", "",
+            "Features are only those known at receipt; the waits for paper and in the queue "
+            "are known later and are therefore not used for prediction.", "",
             "| Model | MAE (days) | MAE 95% CI | RMSE | Within ±1 day |",
             "|---|---|---|---|---|",
         ]

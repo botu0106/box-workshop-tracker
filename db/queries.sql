@@ -36,14 +36,19 @@ JOIN box_types b USING (box_type_id)
 GROUP BY b.name
 ORDER BY b.name;
 
--- Q4. Lead time of completed orders by box type and material availability (days)
-SELECT b.name AS box_type, o.material_in_stock, COUNT(*) AS orders,
+-- Q4. Completed orders by box type: days waiting for paper (colour/micro), days waiting in the
+--     queue before the first stage, and total lead time
+SELECT b.name AS box_type, COUNT(*) AS orders,
+       ROUND(AVG(EXTRACT(EPOCH FROM (o.paper_arrived_at - o.received_at)) / 86400)::numeric, 2) AS avg_paper_wait_days,
+       ROUND(AVG(EXTRACT(EPOCH FROM (f.first_start - CASE WHEN b.code IN ('OFFSET', 'MICRO')
+                                                          THEN o.paper_arrived_at ELSE o.received_at END)) / 86400)::numeric, 2) AS avg_queue_wait_days,
        ROUND(AVG(EXTRACT(EPOCH FROM (o.completed_at - o.received_at)) / 86400)::numeric, 2) AS avg_lead_days
 FROM orders o
 JOIN box_types b USING (box_type_id)
+JOIN (SELECT order_id, MIN(started_at) AS first_start FROM stage_events GROUP BY order_id) f USING (order_id)
 WHERE o.completed_at IS NOT NULL
-GROUP BY b.name, o.material_in_stock
-ORDER BY b.name, o.material_in_stock;
+GROUP BY b.name
+ORDER BY b.name;
 
 -- Q5. Open orders at risk: promised date is tomorrow or already passed
 SELECT o.order_code, o.promised_date,

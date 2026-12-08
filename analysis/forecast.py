@@ -13,7 +13,7 @@ MIN_FOR_BASELINE = 1
 
 
 def predict_lead_time(orders, new_order):
-    """new_order: dict with box_code, finishing, quantity, material_in_stock,
+    """new_order: dict with box_code, finishing, quantity and
     open_orders_at_receipt (all known when the order is received)."""
     done = orders[orders["completed"]].dropna(subset=[models.TARGET])
     same_type = done[done["box_code"] == new_order["box_code"]]

@@ -18,8 +18,8 @@
   {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
 {%- endmacro %}
 
-{% macro chip(name, value, label, checked, disabled=False, extra='') -%}
-  <label class="chip-label"><input type="radio" name="{{ name }}" value="{{ value }}" {{ extra }}
+{% macro chip(name, value, label, checked, disabled=False, required=False, code=None) -%}
+  <label class="chip-label"><input type="radio" name="{{ name }}" value="{{ value }}"{% if code %} data-code="{{ code }}"{% endif %}{% if required %} required{% endif %}
     {% if checked %}checked{% endif %} {% if disabled %}disabled{% endif %}><span>{{ label }}</span></label>
 {%- endmacro %}
 

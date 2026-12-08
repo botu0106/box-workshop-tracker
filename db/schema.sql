@@ -54,10 +54,9 @@ CREATE TABLE IF NOT EXISTS orders (
     quantity               INT NOT NULL CHECK (quantity > 0),
     received_at            TIMESTAMPTZ NOT NULL,
     promised_date          DATE,
-    material_in_stock      BOOLEAN NOT NULL,
-    material_received_at   TIMESTAMPTZ,
     finishing              TEXT NOT NULL DEFAULT 'none'
                            CHECK (finishing IN ('none', 'laminate', 'lacquer')),
+    paper_arrived_at       TIMESTAMPTZ,
     open_orders_at_receipt INT NOT NULL CHECK (open_orders_at_receipt >= 0),
     completed_at           TIMESTAMPTZ,
     completed_by           TEXT,
@@ -73,7 +72,16 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS finishing TEXT NOT NULL DEFAULT 'non
     CHECK (finishing IN ('none', 'laminate', 'lacquer'));
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS material_received_at TIMESTAMPTZ;
+-- Material stock is no longer asked (December 2026): colour and micro orders simply wait
+-- for their printing paper, which shows as the time before the first stage starts
+ALTER TABLE orders DROP COLUMN IF EXISTS material_in_stock;
+ALTER TABLE orders DROP COLUMN IF EXISTS material_received_at;
+-- Colour and micro boxes: offset paper is ordered for every order after the client's
+-- deposit; its arrival time splits the wait into "waiting for paper" and "waiting in queue"
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paper_arrived_at TIMESTAMPTZ;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_paper_after_receipt;
+ALTER TABLE orders ADD CONSTRAINT orders_paper_after_receipt
+    CHECK (paper_arrived_at IS NULL OR paper_arrived_at >= received_at);
 -- Some boxes lock with tabs instead of glue: those orders skip the gluing stage
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS glued BOOLEAN NOT NULL DEFAULT TRUE;
 

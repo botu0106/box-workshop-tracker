@@ -25,6 +25,7 @@
     {{ err(errors, 'boxes_defective') }}
   </div>
 
+  {% if stage.code != 'DRYING' %}{# nobody works while the print dries #}
   <div class="fsec">
     <label class="fl" for="operators">{{ _('Nechta kishi ishladi?') }}</label>
     <div class="chips c4" style="margin-bottom:8px">
@@ -36,6 +37,7 @@
            placeholder="{{ _('yoki sonini yozing') }}" value="{{ form.get('operators', '') }}" {{ invalid(errors, 'operators') }}>
     {{ err(errors, 'operators') }}
   </div>
+  {% endif %}
 
   <div class="fsec">
     <label class="fl" for="finished_at">{{ _('Qachon tugadi?') }} <small>{{ _('boʻsh qoldirilsa — hozir') }}</small></label>

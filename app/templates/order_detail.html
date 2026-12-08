@@ -85,15 +85,19 @@
               <form method="post" action="{{ url_for('main.delete_stage_event', stage_event_id=s.stage_event_id) }}" data-confirm="{{ _('Bosqich boshlanishini bekor qilmoqchimisiz?') }}">
                 {{ csrf() }}<button class="linkbtn danger">{{ _('Bekor qilish') }}</button>
               </form>
-              <a class="b b-main" href="{{ url_for('main.finish_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Tugatish') }}</a>
+              <a class="b b-main" href="{{ url_for('main.finish_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Quridi') if s.code == 'DRYING' else _('Tugatish') }}</a>
             </div>
           </div>
           {% elif state == 'next' %}
           <div class="smeta">{{ _('Keyingi bosqich') }}{% if s.stage_machines %} · <strong>{% for m in s.stage_machines %}{{ _(m) }}{% if not loop.last %} / {% endif %}{% endfor %}</strong>{% endif %}</div>
           <div class="box-next">
+            {% if ask_paper and s.code == 'OFFSET' %}{# the start form also asks when the paper arrived #}
+            <a class="b b-line" href="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">▶ {{ _('Hozir boshlash') }}</a>
+            {% else %}
             <form method="post" action="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">
               {{ csrf() }}<button class="b b-line">▶ {{ _('Hozir boshlash') }}</button>
             </form>
+            {% endif %}
             <a class="b b-line" href="{{ url_for('main.start_stage', order_id=order.order_id, stage_id=s.stage_id) }}">{{ _('Boshqa vaqt') }}</a>
           </div>
           {% elif not order.completed_at %}
@@ -114,15 +118,22 @@
       <h2 class="card-title">{{ _('Buyurtma tayyor') }}</h2>
       <div>{{ order.completed_at.strftime('%d.%m.%Y %H:%M') }} · {{ _('{n} kunda', n='%.1f'|format(days_so_far)) }}</div>
     </section>
-    {% elif not order.material_in_stock and not order.material_received_at %}
+    {% elif ask_paper %}
     <section class="card warn-card urgent">
-      <h2 class="card-title">{{ _('Xomashyo kutilmoqda') }}</h2>
-      <form method="post" action="{{ url_for('main.material_arrived', order_id=order.order_id) }}">
-        {{ csrf() }}
-        <label class="fl" for="material_received_at" style="font-size:.9rem">{{ _('Xomashyo qachon keldi?') }}</label>
-        <input id="material_received_at" name="material_received_at" type="datetime-local" class="inp" required value="{{ now_str }}">
-        <button class="b b-main b-wide" style="margin-top:10px">{{ _('Xomashyo keldi') }}</button>
+      <h2 class="card-title">{{ _('Ofset qogʻozi kutilmoqda') }}</h2>
+      <div class="sub">{{ _('{n} kundan beri', n=paper_wait) if paper_wait else _('Bugun qabul qilingan') }}</div>
+      <form method="post" action="{{ url_for('main.paper_arrived', order_id=order.order_id) }}" class="paper-now">
+        {{ csrf() }}<button class="b b-main b-wide">{{ _('Qogʻoz keldi') }}</button>
       </form>
+      <details class="paper-later">
+        <summary class="linkbtn">{{ _('Boshqa vaqt') }}</summary>
+        <form method="post" action="{{ url_for('main.paper_arrived', order_id=order.order_id) }}">
+          {{ csrf() }}
+          <label class="fl" for="paper_arrived_at">{{ _('Qogʻoz qachon keldi?') }}</label>
+          <input id="paper_arrived_at" name="paper_arrived_at" type="datetime-local" class="inp" required value="{{ now_str }}">
+          <button class="b b-line b-wide">{{ _('Saqlash') }}</button>
+        </form>
+      </details>
     </section>
     {% endif %}
     {% if promise %}
@@ -140,11 +151,8 @@
         <div class="info"><span>{{ _('Quti turi') }}</span><b>{{ _(order.box_type) }}</b></div>
         <div class="info"><span>{{ _('Soni') }}</span><b>{{ order.quantity }} {{ _('dona') }}</b></div>
         {% if order.box_code in ['OFFSET', 'MICRO'] %}<div class="info"><span>{{ _('Pardoz') }}</span><b>{{ finishing_label }}</b></div>{% endif %}
-        <div class="info"><span>{{ _('Yelimlanadi') }}</span><b>{{ _('Ha') if order.glued else _('Yoʻq') }}</b></div>
-        <div class="info"><span>{{ _('Xomashyo') }}</span><b>
-          {% if order.material_in_stock %}{{ _('Omborda bor edi') }}
-          {% elif order.material_received_at %}{{ _('Keldi: {time}', time=order.material_received_at.strftime('%d.%m %H:%M')) }}
-          {% else %}{{ _('Kutilmoqda') }}{% endif %}</b></div>
+        {% if order.box_code in ['OFFSET', 'MICRO'] %}<div class="info"><span>{{ _('Qogʻoz keldi') }}</span><b>{{ order.paper_arrived_at.strftime('%d.%m.%Y %H:%M') if order.paper_arrived_at else '—' }}</b></div>{% endif %}
+        {% if order.box_code != 'MICRO' %}<div class="info"><span>{{ _('Yelimlanadi') }}</span><b>{{ _('Ha') if order.glued else _('Yoʻq') }}</b></div>{% endif %}
         {% if order.promised_date and not promise %}<div class="info"><span>{{ _('Vaʼda sanasi') }}</span><b>{{ order.promised_date.strftime('%d.%m.%Y') }}</b></div>{% endif %}
         <div class="info"><span>{{ _('Kiritgan') }}</span><b>{{ order.entered_by }}</b></div>
       </div>

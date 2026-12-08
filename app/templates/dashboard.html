@@ -89,13 +89,6 @@
           <option value="{{ value }}" {% if form.finishing == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </div>
-      <fieldset class="fsec" style="border:0;padding:0;margin:0 0 14px">
-        <legend class="fl" style="font-size:.9rem">{{ _('Xomashyo') }}</legend>
-        <div class="chips c2">
-          {{ chip('material', 'yes', _('Bor'), form.material != 'no') }}
-          {{ chip('material', 'no', _('Kutilmoqda'), form.material == 'no') }}
-        </div>
-      </fieldset>
       <button class="b b-main b-wide">{{ _('Hisoblash') }}</button>
     </form>
     {% if not asked %}

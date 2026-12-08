@@ -5,7 +5,23 @@ on orders and stage events.
 """
 from .db import get_db
 
+# A press recorded together with the glue roller (same order, same start) is one step:
+# it is left out and the glue roller is shown as "Kleyval + press".
 EVENTS_SQL = """
+WITH steps AS (
+    SELECT se.*,
+           CASE WHEN s.code = 'MOUNT' AND linked.found THEN 'Kleyval + press' ELSE s.name END AS step_name
+    FROM stage_events se
+    JOIN stages s USING (stage_id)
+    CROSS JOIN LATERAL (
+        SELECT EXISTS (
+            SELECT 1 FROM stage_events o2 JOIN stages s2 ON s2.stage_id = o2.stage_id
+            WHERE o2.order_id = se.order_id AND o2.started_at = se.started_at
+              AND s2.code = CASE s.code WHEN 'MOUNT' THEN 'PRESS' WHEN 'PRESS' THEN 'MOUNT' END
+        ) AS found
+    ) linked
+    WHERE NOT (s.code = 'PRESS' AND linked.found)
+)
 SELECT * FROM (
     SELECT 'order_created' AS kind, o.created_at AS at, o.entered_by AS who,
            o.order_id, o.order_code, NULL AS stage_name,
@@ -13,17 +29,17 @@ SELECT * FROM (
     FROM orders o JOIN box_types b ON b.box_type_id = o.box_type_id
   UNION ALL
     SELECT 'stage_started', se.started_at, se.entered_by,
-           o.order_id, o.order_code, s.name, NULL, NULL, NULL
-    FROM stage_events se JOIN orders o USING (order_id) JOIN stages s USING (stage_id)
+           o.order_id, o.order_code, se.step_name, NULL, NULL, NULL
+    FROM steps se JOIN orders o USING (order_id)
   UNION ALL
     SELECT 'stage_finished', se.finished_at, COALESCE(se.updated_by, se.entered_by),
-           o.order_id, o.order_code, s.name, se.boxes_completed, se.boxes_defective, NULL
-    FROM stage_events se JOIN orders o USING (order_id) JOIN stages s USING (stage_id)
+           o.order_id, o.order_code, se.step_name, se.boxes_completed, se.boxes_defective, NULL
+    FROM steps se JOIN orders o USING (order_id)
     WHERE se.finished_at IS NOT NULL
   UNION ALL
-    SELECT 'material', o.material_received_at, COALESCE(o.updated_by, o.entered_by),
+    SELECT 'paper', o.paper_arrived_at, COALESCE(o.updated_by, o.entered_by),
            o.order_id, o.order_code, NULL, NULL, NULL, NULL
-    FROM orders o WHERE o.material_received_at IS NOT NULL AND NOT o.material_in_stock
+    FROM orders o WHERE o.paper_arrived_at IS NOT NULL
   UNION ALL
     SELECT 'completed', o.completed_at, o.completed_by,
            o.order_id, o.order_code, NULL, o.quantity, NULL, NULL

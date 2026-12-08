@@ -301,12 +301,18 @@ a.row-flex { color: inherit; }
 .alert-card { background: var(--red-card); border-color: var(--red-line); }
 .alert-card b.hot { color: var(--red); }
 .warn-card { background: var(--yellow-card); border-color: var(--yellow-line); }
+.paper-now { margin-top: 12px; }
+.paper-later { margin-top: 10px; }
+.paper-later > summary { list-style: none; cursor: pointer; display: inline-block; }
+.paper-later > summary::-webkit-details-marker { display: none; }
+.paper-later form { margin-top: 10px; display: grid; gap: 10px; }
 .ok-card { background: var(--green-soft); border-color: transparent; color: var(--green-ink); }
 
 /* ---------- Forms ---------- */
 
 .form-card { max-width: 760px; }
 .fsec { margin-bottom: 22px; }
+.plain-set { border: 0; padding: 0; margin-left: 0; margin-right: 0; min-width: 0; }
 .fsec:last-child { margin-bottom: 0; }
 .fl { display: block; font-weight: 700; margin-bottom: 8px; font-size: 0.98rem; }
 .fl small { font-weight: 500; color: var(--muted); margin-left: 6px; }

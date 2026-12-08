@@ -7,6 +7,8 @@ shows a result the data cannot support.
 import numpy as np
 from scipy import stats
 
+from .data import steps
+
 ALPHA = 0.05
 MIN_PER_GROUP = 3
 
@@ -52,15 +54,57 @@ def compare_two_groups(a, b, question, labels=("group A", "group B")):
     }
 
 
-def lead_time_by_material(orders):
-    """H1: orders whose material was not in stock take longer."""
-    done = orders[orders["completed"]]
-    return compare_two_groups(
-        done.loc[~done["material_in_stock"], "lead_days"],
-        done.loc[done["material_in_stock"], "lead_days"],
-        "Lead time (days): material not in stock vs in stock",
-        labels=("not in stock", "in stock"),
-    )
+def paper_vs_queue_wait(orders):
+    """H1: for colour and micro orders, is the wait for paper longer than the wait in the queue?
+
+    Both waits belong to the same order, so they are compared as pairs (Wilcoxon signed-rank).
+    """
+    both = orders.dropna(subset=["paper_wait_days", "queue_wait_days"])
+    question = "Colour/micro orders: days waiting for paper vs days waiting in the queue (paired)"
+    counts = {"orders": int(len(both))}
+    if len(both) < 5:
+        return _insufficient(question, counts)
+    diff = both["paper_wait_days"] - both["queue_wait_days"]
+    if (diff == 0).all():
+        return {"question": question, "status": "no_variation", "group_sizes": counts}
+    result = stats.wilcoxon(both["paper_wait_days"], both["queue_wait_days"])
+    return {
+        "question": question,
+        "status": "ok",
+        "test": "Wilcoxon signed-rank",
+        "group_sizes": counts,
+        "medians": {"paper": round(float(both["paper_wait_days"].median()), 3),
+                    "queue": round(float(both["queue_wait_days"].median()), 3)},
+        "statistic": round(float(result.statistic), 4),
+        "p_value": round(float(result.pvalue), 4),
+        "significant": bool(result.pvalue < ALPHA),
+    }
+
+
+def _spearman(x, y, question, label):
+    data = np.column_stack([np.asarray(x, dtype=float), np.asarray(y, dtype=float)])
+    data = data[~np.isnan(data).any(axis=1)]
+    if len(data) < 5:
+        return _insufficient(question, {label: int(len(data))})
+    if np.ptp(data[:, 0]) == 0 or np.ptp(data[:, 1]) == 0:
+        return {"question": question, "status": "no_variation", "group_sizes": {label: int(len(data))}}
+    rho, p = stats.spearmanr(data[:, 0], data[:, 1])
+    return {
+        "question": question,
+        "status": "ok",
+        "test": "Spearman rho",
+        "group_sizes": {label: int(len(data))},
+        "rho": round(float(rho), 3),
+        "p_value": round(float(p), 4),
+        "significant": bool(p < ALPHA),
+    }
+
+
+def queue_wait_vs_workload(orders):
+    """Do orders wait longer in the queue when more orders are open at receipt?"""
+    return _spearman(orders["open_orders_at_receipt"], orders["queue_wait_days"],
+                     "Spearman correlation: open orders at receipt vs days waiting in the queue",
+                     "orders")
 
 
 def defect_rate_by_box_type(orders):
@@ -96,7 +140,8 @@ def duration_by_operators(stages):
     Up to Nov 2026 only 1 or 2 could be recorded; urgent orders may now have more,
     so the groups are "1" and "2+" to keep the original question comparable.
     """
-    data = stages[stages["duration_plausible"] & stages["operators"].notna()]
+    data = steps(stages)
+    data = data[data["duration_plausible"] & data["operators"].notna()]
     results = []
     for stage, g in data.groupby("stage"):
         results.append(compare_two_groups(
@@ -126,29 +171,19 @@ def quantity_vs_lead_time(orders):
     }
 
 
-def material_wait_vs_lead_time(orders):
-    """Pearson correlation between days waiting for material and lead time."""
-    done = orders[orders["completed"]].dropna(subset=["lead_days", "material_wait_days"])
-    question = "Pearson correlation: days waiting for material vs lead time"
-    if len(done) < 5:
-        return _insufficient(question, {"orders": int(len(done))})
-    r, p = stats.pearsonr(done["material_wait_days"], done["lead_days"])
-    return {
-        "question": question,
-        "status": "ok",
-        "test": "Pearson r",
-        "group_sizes": {"orders": int(len(done))},
-        "mean_wait_days": round(float(done["material_wait_days"].mean()), 2),
-        "r": round(float(r), 3),
-        "p_value": round(float(p), 4),
-        "significant": bool(p < ALPHA),
-    }
+def paper_wait_vs_lead_time(orders):
+    """Colour and micro orders: does a longer wait for paper go with a longer lead time?"""
+    done = orders[orders["completed"]]
+    return _spearman(done["paper_wait_days"], done["lead_days"],
+                     "Spearman correlation: days waiting for paper vs lead time (colour/micro)",
+                     "orders")
 
 
 def run_all(orders, stages):
     return {
-        "material_wait_vs_lead_time": material_wait_vs_lead_time(orders),
-        "lead_time_by_material": lead_time_by_material(orders),
+        "paper_vs_queue_wait": paper_vs_queue_wait(orders),
+        "paper_wait_vs_lead_time": paper_wait_vs_lead_time(orders),
+        "queue_wait_vs_workload": queue_wait_vs_workload(orders),
         "defect_rate_by_box_type": defect_rate_by_box_type(orders),
         "duration_by_operators": duration_by_operators(stages),
         "quantity_vs_lead_time": quantity_vs_lead_time(orders),
