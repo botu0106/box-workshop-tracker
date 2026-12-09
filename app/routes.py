@@ -366,10 +366,29 @@ def overview():
 LIST_PAGE_SIZE = 30
 
 
+# Sorting of the order list: field -> column. Only these values reach the SQL.
+SORT_COLUMNS = {"received": "o.received_at", "completed": "o.completed_at"}
+# Default order per tab: open orders oldest first (they wait longest), the others newest first
+SORT_DEFAULTS = {"open": ("received", "asc"), "done": ("completed", "desc"), "all": ("received", "desc")}
+
+
+def list_sort(tab, args):
+    """Sort field and direction from the address, checked against the allowed values.
+
+    Open orders have no completion time, so they sort only by receipt.
+    """
+    field, direction = SORT_DEFAULTS[tab]
+    if args.get("sort") in SORT_COLUMNS and not (tab == "open" and args.get("sort") == "completed"):
+        field = args["sort"]
+    if args.get("dir") in ("asc", "desc"):
+        direction = args["dir"]
+    return field, direction
+
+
 @bp.route("/orders")
 @login_required
 def list_orders():
-    """Orders in work (default), completed orders or all orders, with search by number."""
+    """Orders in work (default), completed orders or all orders, with search by number and sorting."""
     tab = request.args.get("tab", "open")
     if tab not in ("open", "done", "all"):
         tab = "open"
@@ -384,11 +403,10 @@ def list_orders():
         search = " AND o.order_code ILIKE %s"
         params.append(f"%{query}%")
     status = {"open": " AND o.completed_at IS NULL", "done": " AND o.completed_at IS NOT NULL", "all": ""}[tab]
-    order_by = {
-        "open": " ORDER BY o.received_at",
-        "done": " ORDER BY o.completed_at DESC",
-        "all": " ORDER BY o.received_at DESC",
-    }[tab]
+    sort, direction = list_sort(tab, request.args)
+    # Orders not completed yet go last when sorting by completion; ties keep a stable order
+    order_by = (f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()} NULLS LAST,"
+                f" o.received_at {direction.upper()}, o.order_id {direction.upper()}")
 
     cur = get_db().cursor()
     cur.execute(
@@ -411,6 +429,7 @@ def list_orders():
     cards = [order_card(order, now) for order in cur.fetchall()]
     return render_template(
         "orders.html", cards=cards, counts=counts, tab=tab, q=query, page=page, pages=pages,
+        sort=sort, direction=direction, sort_default=SORT_DEFAULTS[tab],
     )
 
 

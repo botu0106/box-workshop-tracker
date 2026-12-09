@@ -16,8 +16,21 @@
   </nav>
   <form class="search" method="get" role="search">
     <input type="hidden" name="tab" value="{{ tab }}">
+    {% if (sort, direction) != sort_default %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
     <input class="inp" type="search" name="q" value="{{ q }}" placeholder="{{ _('Raqam boʻyicha qidirish') }}" aria-label="{{ _('Raqam boʻyicha qidirish') }}">
   </form>
+  {% set keep = {'tab': tab, 'q': q or None} %}
+  <div class="sortbar">
+    <span class="muted">{{ _('Saralash') }}:</span>
+    <nav class="tabs" aria-label="{{ _('Saralash') }}">
+      {% for key, label in [('received', _('Qabul qilingan')), ('completed', _('Tugagan'))] if not (tab == 'open' and key == 'completed') %}
+      <a class="{% if sort == key %}on{% endif %}" href="{{ url_for('main.list_orders', sort=key, dir=direction, **keep) }}"
+         {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <a class="b b-line sort-dir" href="{{ url_for('main.list_orders', sort=sort, dir='asc' if direction == 'desc' else 'desc', **keep) }}"
+       title="{{ _('Tartibni almashtirish') }}">{{ ('↓ ' ~ _('Yangidan eskiga')) if direction == 'desc' else ('↑ ' ~ _('Eskidan yangiga')) }}</a>
+  </div>
 </div>
 
 {% if cards %}
@@ -48,9 +61,9 @@
 </div>
 {% if pages > 1 %}
 <nav class="pager" aria-label="{{ _('Sahifalar') }}">
-  {% if page > 1 %}<a class="b b-line" href="{{ url_for('main.list_orders', tab=tab, q=q or None, page=page - 1) }}">← {{ _('Oldingi') }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="b b-line" href="{{ url_for('main.list_orders', tab=tab, q=q or None, sort=sort, dir=direction, page=page - 1) }}">← {{ _('Oldingi') }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a class="b b-line" href="{{ url_for('main.list_orders', tab=tab, q=q or None, page=page + 1) }}">{{ _('Keyingi') }} →</a>{% else %}<span></span>{% endif %}
+  {% if page < pages %}<a class="b b-line" href="{{ url_for('main.list_orders', tab=tab, q=q or None, sort=sort, dir=direction, page=page + 1) }}">{{ _('Keyingi') }} →</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% else %}

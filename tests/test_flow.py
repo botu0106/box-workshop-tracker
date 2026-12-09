@@ -1,14 +1,15 @@
 """Tests for the route checklist: start and finish a stage, automatic order completion."""
 
 
-def _create_order(client, cur, code="F-1", box_code="PLAIN", finishing="none", quantity="1000"):
+def _create_order(client, cur, code="F-1", box_code="PLAIN", finishing="none", quantity="1000",
+                  received_at="2026-10-20T09:00"):
     cur.execute("SELECT box_type_id FROM box_types WHERE code = %s;", (box_code,))
     box_type_id = cur.fetchone()["box_type_id"]
     client.post("/orders/new", data={
         "order_code": code,
         "box_type_id": str(box_type_id),
         "quantity": quantity,
-        "received_at": "2026-10-20T09:00",
+        "received_at": received_at,
         "finishing": finishing,
     })
     cur.execute("SELECT * FROM orders WHERE order_code = %s;", (code,))
@@ -428,3 +429,46 @@ def test_paper_time_can_be_corrected_on_edit(client, db_cursor):
         "paper_arrived_at": "2026-10-21T08:00",
     })
     assert _paper_time(db_cursor, order["order_id"]) == "21.10 08:00"
+
+
+# ---------- Sorting the order list ----------
+
+def _codes_on_page(html, codes):
+    """The given order codes in the order they appear on the page."""
+    return sorted((html.index(f"№ {code}"), code) for code in codes if f"№ {code}" in html)
+
+
+def _finish_order(cur, code, completed_at):
+    cur.execute("UPDATE orders SET completed_at = %s WHERE order_code = %s;", (completed_at, code))
+    cur.connection.commit()
+
+
+def test_orders_sort_by_receipt_both_ways(client, db_cursor):
+    for code, day in (("S-1", "20"), ("S-2", "22"), ("S-3", "21")):
+        _create_order(client, db_cursor, code=code, received_at=f"2026-10-{day}T09:00")
+    codes = ("S-1", "S-2", "S-3")
+    newest = client.get("/orders?tab=all&sort=received&dir=desc").get_data(as_text=True)
+    assert [c for _, c in _codes_on_page(newest, codes)] == ["S-2", "S-3", "S-1"]
+    oldest = client.get("/orders?tab=all&sort=received&dir=asc").get_data(as_text=True)
+    assert [c for _, c in _codes_on_page(oldest, codes)] == ["S-1", "S-3", "S-2"]
+
+
+def test_orders_sort_by_completion_puts_open_orders_last(client, db_cursor):
+    for code in ("C-1", "C-2", "C-3"):
+        _create_order(client, db_cursor, code=code)
+    _finish_order(db_cursor, "C-1", "2026-10-25 10:00+05")
+    _finish_order(db_cursor, "C-2", "2026-10-24 10:00+05")
+    codes = ("C-1", "C-2", "C-3")
+    for direction, expected in (("desc", ["C-1", "C-2", "C-3"]), ("asc", ["C-2", "C-1", "C-3"])):
+        html = client.get(f"/orders?tab=all&sort=completed&dir={direction}").get_data(as_text=True)
+        assert [c for _, c in _codes_on_page(html, codes)] == expected
+
+
+def test_unknown_sort_values_fall_back_to_the_default(client, db_cursor):
+    _create_order(client, db_cursor, code="X-1")
+    response = client.get("/orders?tab=open&sort=completed;DROP TABLE orders&dir=sideways")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "X-1" in html
+    assert "Tugagan</a>" not in html   # open orders cannot sort by completion
+    assert "Eskidan yangiga" in html   # open orders: oldest first by default
