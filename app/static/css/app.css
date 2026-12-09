@@ -256,6 +256,16 @@ a.row-flex { color: inherit; }
 .tabs a.on { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .tabs a span { color: var(--muted); font-weight: 500; margin-left: 4px; }
 .search { flex: 1; min-width: 200px; max-width: 340px; display: flex; gap: 8px; }
+/* One card: sort field on the left, direction on the right */
+.sortbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-left: auto;
+  background: var(--gray-soft); border-radius: 10px; padding: 4px; }
+.sort-field { display: flex; gap: 2px; }
+.sort-field a, .sort-dir { padding: 8px 12px; border-radius: 8px; text-decoration: none; color: var(--ink);
+  font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+.sort-field a { color: var(--muted); }
+.sort-field a.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.sort-dir { border-left: 1px solid var(--line); border-radius: 0 8px 8px 0; color: var(--orange-dark); }
+.sort-dir:hover, .sort-field a:hover { background: var(--card); }
 .orders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .oc { background: var(--card); border: 1px solid var(--line-soft); border-radius: 14px; padding: 16px 18px; text-decoration: none; color: var(--ink); display: block; }
 .oc:hover { border-color: var(--line); box-shadow: var(--shadow); }
@@ -509,6 +519,8 @@ table.t td.s { font-weight: 700; }
   .grid-2 > .first-on-phone { order: -1; }
   .orders, .compact .orders { grid-template-columns: minmax(0, 1fr); }
   .search { max-width: none; order: -1; flex-basis: 100%; }
+  .sortbar { margin-left: 0; width: 100%; }
+  .sort-field a, .sort-dir { padding: 8px 8px; font-size: 0.84rem; }
   .tabs, .period { width: 100%; }
   .tabs a, .period a { flex: 1; padding: 8px 6px; }
   .c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

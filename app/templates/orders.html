@@ -20,16 +20,15 @@
     <input class="inp" type="search" name="q" value="{{ q }}" placeholder="{{ _('Raqam boʻyicha qidirish') }}" aria-label="{{ _('Raqam boʻyicha qidirish') }}">
   </form>
   {% set keep = {'tab': tab, 'q': q or None} %}
-  <div class="sortbar">
-    <span class="muted">{{ _('Saralash') }}:</span>
-    <nav class="tabs" aria-label="{{ _('Saralash') }}">
+  <div class="sortbar" role="group" aria-label="{{ _('Saralash') }}">
+    <nav class="sort-field">
       {% for key, label in [('received', _('Qabul qilingan')), ('completed', _('Tugagan'))] if not (tab == 'open' and key == 'completed') %}
       <a class="{% if sort == key %}on{% endif %}" href="{{ url_for('main.list_orders', sort=key, dir=direction, **keep) }}"
          {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    <a class="b b-line sort-dir" href="{{ url_for('main.list_orders', sort=sort, dir='asc' if direction == 'desc' else 'desc', **keep) }}"
-       title="{{ _('Tartibni almashtirish') }}">{{ ('↓ ' ~ _('Yangidan eskiga')) if direction == 'desc' else ('↑ ' ~ _('Eskidan yangiga')) }}</a>
+    <a class="sort-dir" href="{{ url_for('main.list_orders', sort=sort, dir='asc' if direction == 'desc' else 'desc', **keep) }}"
+       title="{{ _('Tartibni almashtirish') }}"><span aria-hidden="true">{{ '↓' if direction == 'desc' else '↑' }}</span> {{ _('Yangidan eskiga') if direction == 'desc' else _('Eskidan yangiga') }}</a>
   </div>
 </div>
 
