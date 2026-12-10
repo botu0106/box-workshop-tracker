@@ -4,8 +4,8 @@
 |---|---|
 | Repository | `<REPO URL>` |
 | Branch | `main` |
-| Tag | `cp4` |
-| Full commit hash | the commit tagged `cp4` (`git rev-parse cp4`); a commit cannot contain its own hash, so it is recorded in the LMS form and the evidence register |
+| Tag | `checkpoint-4` |
+| Full commit hash | the commit tagged `checkpoint-4` (`git rev-parse checkpoint-4`); a commit cannot contain its own hash, so it is recorded in the LMS form and the evidence register |
 | Deadline | `<DATE FROM LMS>` |
 | Live system | https://box-workshop-tracker.onrender.com |
 
