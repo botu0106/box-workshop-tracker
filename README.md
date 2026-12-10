@@ -39,6 +39,9 @@ Each module assesses different work, documented in its own folder.
 ### Data Science documents – `docs/data-science/`
 - [Checkpoint 1](docs/data-science/checkpoint-1.md)
 - [Checkpoint 2](docs/data-science/checkpoint-2.md)
+- [Checkpoint 3](docs/data-science/checkpoint-3.md)
+- [Checkpoint 4](docs/data-science/checkpoint-4.md)
+- [Decision records](docs/data-science/decisions.md)
 - [Evidence register](docs/data-science/evidence-register.md)
 
 ### Web Development documents – `docs/web-dev/`
@@ -115,7 +118,9 @@ tests are synthetic fixtures.
 DATABASE_URL="<cloud connection string>" .venv/Scripts/python.exe -m analysis.run   # collected data
 ```
 
-The report and figures are written to `analysis_output/`.
+The report and figures are written to `analysis_output/`. The report starts with the data
+provenance (how long after each stage its record was entered) and ends with a sensitivity
+check that repeats every test on promptly recorded orders only.
 
 ## Project structure
 

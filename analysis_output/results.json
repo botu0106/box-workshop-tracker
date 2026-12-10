@@ -1,0 +1,306 @@
+{
+  "generated_at": "2026-12-10T23:28:36",
+  "synthetic_data": false,
+  "data_quality": {
+    "orders": 126,
+    "completed_orders": 115,
+    "stage_records": 726,
+    "finished_stages": 719,
+    "implausible_durations": 0,
+    "orders_started": 126,
+    "paper_arrivals_recorded": 44,
+    "entry_delay": {
+      "within 2 hours": 510,
+      "within 1 day": 165,
+      "within 1 week": 51,
+      "more than 1 week": 0
+    },
+    "drying_records_not_measured": 44,
+    "orders_recorded_promptly": 80,
+    "order_entry_delay_median_days": 18.6,
+    "open_orders_stored_differs": 125,
+    "late_entry_share": 0.397,
+    "first_order": "2026-11-07 08:00",
+    "last_order": "2026-12-09 15:00"
+  },
+  "tests": {
+    "paper_vs_queue_wait": {
+      "question": "Colour/micro orders: days waiting for paper vs days waiting in the queue (paired)",
+      "status": "ok",
+      "test": "Wilcoxon signed-rank",
+      "group_sizes": {
+        "orders": 44
+      },
+      "medians": {
+        "paper": 3.75,
+        "queue": 1.0
+      },
+      "statistic": 0.0,
+      "p_value": 0.0,
+      "significant": true
+    },
+    "paper_wait_vs_lead_time": {
+      "question": "Spearman correlation: days waiting for paper vs lead time (colour/micro)",
+      "status": "ok",
+      "test": "Spearman rho",
+      "group_sizes": {
+        "orders": 41
+      },
+      "rho": -0.076,
+      "p_value": 0.6379,
+      "significant": false
+    },
+    "queue_wait_vs_workload": {
+      "question": "Spearman correlation: open orders at receipt vs days waiting in the queue",
+      "status": "ok",
+      "test": "Spearman rho",
+      "group_sizes": {
+        "orders": 126
+      },
+      "rho": 0.487,
+      "p_value": 0.0,
+      "significant": true
+    },
+    "defect_rate_by_box_type": {
+      "question": "Order defect rate by box type",
+      "status": "ok",
+      "test": "Kruskal-Wallis",
+      "group_sizes": {
+        "Mikro quti / qadoq": 2,
+        "Oddiy quti": 62,
+        "Rangli (ofset) quti": 42,
+        "Trafaret bosmali quti": 19
+      },
+      "groups_tested": [
+        "Oddiy quti",
+        "Rangli (ofset) quti",
+        "Trafaret bosmali quti"
+      ],
+      "mean_defect_rate_pct": {
+        "Oddiy quti": 0.03,
+        "Rangli (ofset) quti": 0.12,
+        "Trafaret bosmali quti": 0.03
+      },
+      "statistic": 48.2637,
+      "p_value": 0.0,
+      "significant": true
+    },
+    "duration_by_operators": [
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Gofrokarton kesish",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 121
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Kleyval + press",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 120
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Laklash",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 13
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Laminatsiya",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 12
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Ofset bosma",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 44
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Shtamplash / shakl berish",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 115
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Trafaret bosma",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 17
+        }
+      },
+      {
+        "question": "Stage duration (hours), 1 vs 2+ operators: Yelimlash (qo\u02bblda)",
+        "status": "insufficient_data",
+        "group_sizes": {
+          "1 operator": 0,
+          "2+ operators": 113
+        }
+      }
+    ],
+    "quantity_vs_lead_time": {
+      "question": "Pearson correlation: order quantity vs lead time",
+      "status": "ok",
+      "test": "Pearson r",
+      "group_sizes": {
+        "orders": 115
+      },
+      "r": 0.038,
+      "p_value": 0.6831,
+      "significant": false
+    }
+  },
+  "prediction": {
+    "status": "ok",
+    "train_orders": 46,
+    "test_orders": 34,
+    "test_period_starts": "2026-11-26 13:00:00",
+    "results": {
+      "baseline (median by box type)": {
+        "MAE": 1.116,
+        "RMSE": 1.322,
+        "within_1_day": 0.529,
+        "MAE_95_CI": [
+          0.869,
+          1.365
+        ]
+      },
+      "linear regression": {
+        "MAE": 0.922,
+        "RMSE": 1.083,
+        "within_1_day": 0.647,
+        "MAE_95_CI": [
+          0.736,
+          1.1
+        ]
+      },
+      "random forest": {
+        "MAE": 0.992,
+        "RMSE": 1.208,
+        "within_1_day": 0.647,
+        "MAE_95_CI": [
+          0.755,
+          1.228
+        ]
+      }
+    },
+    "best_model": "linear regression",
+    "improvement_over_baseline": 0.174,
+    "target_15pct_met": true
+  },
+  "robustness": {
+    "test share 20%": {
+      "status": "ok",
+      "best_model": "random forest",
+      "MAE": {
+        "baseline (median by box type)": 0.797,
+        "linear regression": 0.82,
+        "random forest": 0.524
+      }
+    },
+    "test share 40%": {
+      "status": "ok",
+      "best_model": "random forest",
+      "MAE": {
+        "baseline (median by box type)": 1.542,
+        "linear regression": 2.193,
+        "random forest": 0.619
+      }
+    },
+    "excluding first collection week": {
+      "status": "ok",
+      "best_model": "linear regression",
+      "MAE": {
+        "baseline (median by box type)": 0.513,
+        "linear regression": 0.471,
+        "random forest": 0.496
+      }
+    },
+    "promptly recorded orders only": {
+      "status": "ok",
+      "best_model": "random forest",
+      "MAE": {
+        "baseline (median by box type)": 0.848,
+        "linear regression": 0.893,
+        "random forest": 0.659
+      }
+    },
+    "excluding extreme lead times": {
+      "status": "ok",
+      "best_model": "linear regression",
+      "MAE": {
+        "baseline (median by box type)": 1.116,
+        "linear regression": 0.922,
+        "random forest": 0.992
+      }
+    }
+  },
+  "sensitivity": {
+    "prompt_orders": 80,
+    "tests": [
+      {
+        "test": "paper_vs_queue_wait",
+        "all_p": 0.0,
+        "all_significant": true,
+        "prompt_p": null,
+        "prompt_significant": null,
+        "prompt_status": "insufficient_data"
+      },
+      {
+        "test": "paper_wait_vs_lead_time",
+        "all_p": 0.6379,
+        "all_significant": false,
+        "prompt_p": null,
+        "prompt_significant": null,
+        "prompt_status": "insufficient_data"
+      },
+      {
+        "test": "queue_wait_vs_workload",
+        "all_p": 0.0,
+        "all_significant": true,
+        "prompt_p": 0.0,
+        "prompt_significant": true,
+        "prompt_status": "ok"
+      },
+      {
+        "test": "defect_rate_by_box_type",
+        "all_p": 0.0,
+        "all_significant": true,
+        "prompt_p": 0.5654,
+        "prompt_significant": false,
+        "prompt_status": "ok"
+      },
+      {
+        "test": "quantity_vs_lead_time",
+        "all_p": 0.6831,
+        "all_significant": false,
+        "prompt_p": 0.2165,
+        "prompt_significant": false,
+        "prompt_status": "ok"
+      }
+    ]
+  },
+  "figures": [
+    "00_data_provenance.png",
+    "01_collection_progress.png",
+    "02_stage_durations.png",
+    "03_lead_time_by_box_type.png",
+    "04_waits_before_start.png",
+    "05_defect_rate_by_box_type.png",
+    "06_machine_busy_hours.png",
+    "07_model_comparison.png"
+  ]
+}

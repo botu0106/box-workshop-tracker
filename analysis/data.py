@@ -50,6 +50,8 @@ def _to_local(series):
 
 
 COMBINED_STEP = "Kleyval + press"
+# Records made within this many days of the event count as "recorded promptly"
+PROMPT_DAYS = 1
 
 
 def build_stages(tables):
@@ -60,6 +62,14 @@ def build_stages(tables):
         (stages["finished_at"] - stages["started_at"]).dt.total_seconds() / 3600
     )
     stages["duration_plausible"] = stages["duration_hours"] * 60 >= MIN_PLAUSIBLE_STAGE_MINUTES
+    # Drying is recorded as a fixed 24 hours (the workshop's rule), not measured, so it is left
+    # out of every duration analysis.
+    stages["duration_measured"] = stages["stage_code"] != "DRYING"
+    # Provenance: how long after the stage started its record was made. The entry_mode flag
+    # is set when a record is first saved; this delay is measured for every record.
+    stages["entry_delay_hours"] = (
+        (stages["created_at"] - stages["started_at"]).dt.total_seconds() / 3600
+    )
     stages["defect_rate"] = stages["boxes_defective"] / stages["boxes_completed"].where(
         stages["boxes_completed"] > 0
     )
@@ -123,6 +133,7 @@ def build_orders(tables, stages=None):
         stages_finished=("finished_at", "count"),
         boxes_defective=("boxes_defective", "sum"),
         late_entries=("entry_mode", lambda s: (s == "end_of_day").sum()),
+        max_entry_delay_hours=("entry_delay_hours", "max"),
     ).reset_index()
     orders = orders.merge(per_order, on="order_id", how="left")
     for col in ("stages_recorded", "stages_finished", "boxes_defective", "late_entries"):
@@ -142,7 +153,45 @@ def build_orders(tables, stages=None):
     orders["defect_rate"] = (orders["boxes_defective"] / orders["quantity"]).where(
         orders["stages_finished"] > 0
     )
+    # An order counts as recorded promptly when every stage record was made within a day of
+    # the stage starting. Used for the sensitivity check: do the results hold without the
+    # stage records restored later? How long after receipt the order itself was entered is
+    # reported separately (order_entry_delay_days).
+    orders["order_entry_delay_days"] = _days(orders["created_at"] - orders["received_at"])
+    orders["recorded_promptly"] = orders["max_entry_delay_hours"].fillna(0) <= PROMPT_DAYS * 24
+    # Open orders at receipt, recomputed from the collected receipt and completion times.
+    # The value stored when an order is saved is wrong for orders entered after their
+    # receipt, because the orders before them may not have been entered yet. Only orders
+    # received before and not completed by this receipt count, so the value is the one
+    # known at receipt and is safe as a prediction feature.
+    orders["open_orders_stored"] = orders["open_orders_at_receipt"]
+    orders["open_orders_at_receipt"] = open_orders_at_receipt(orders)
     return orders.sort_values("received_at").reset_index(drop=True)
+
+
+def open_orders_at_receipt(orders):
+    """For each order: other orders already received and not yet completed at its receipt."""
+    received = orders["received_at"].to_numpy()
+    completed = orders["completed_at"].to_numpy()
+    counts = []
+    for i, at in enumerate(received):
+        before = received <= at
+        still_open = pd.isna(completed) | (completed > at)
+        before[i] = False
+        counts.append(int((before & still_open).sum()))
+    return pd.Series(counts, index=orders.index, dtype=int)
+
+
+def entry_delay_buckets(stages):
+    """Stage records by how long after the stage started they were entered."""
+    delay = stages["entry_delay_hours"]
+    buckets = {
+        "within 2 hours": delay <= 2,
+        "within 1 day": (delay > 2) & (delay <= 24),
+        "within 1 week": (delay > 24) & (delay <= 24 * 7),
+        "more than 1 week": delay > 24 * 7,
+    }
+    return {name: int(mask.sum()) for name, mask in buckets.items()}
 
 
 def data_quality(orders, stages):
@@ -157,6 +206,15 @@ def data_quality(orders, stages):
         ),
         "orders_started": int(orders["start_wait_days"].notna().sum()),
         "paper_arrivals_recorded": int(orders["paper_wait_days"].notna().sum()),
+        "entry_delay": entry_delay_buckets(stages),
+        "drying_records_not_measured": int((stages["stage_code"] == "DRYING").sum()),
+        "orders_recorded_promptly": int(orders["recorded_promptly"].sum()),
+        "order_entry_delay_median_days": (
+            round(float(orders["order_entry_delay_days"].median()), 2) if len(orders) else None
+        ),
+        "open_orders_stored_differs": int(
+            (orders["open_orders_stored"] != orders["open_orders_at_receipt"]).sum()
+        ),
         "late_entry_share": (
             round(float((stages["entry_mode"] == "end_of_day").mean()), 3) if len(stages) else None
         ),

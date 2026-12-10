@@ -142,6 +142,8 @@ def robustness(orders):
             orders[orders["received_at"] >= first_week_end] if first_week_end is not None else orders, 0.3,
         ),
     }
+    if "recorded_promptly" in orders:
+        variants["promptly recorded orders only"] = (orders[orders["recorded_promptly"]], 0.3)
     done = orders[orders["completed"]]
     if len(done) >= 4:
         q1, q3 = done[TARGET].quantile([0.25, 0.75])

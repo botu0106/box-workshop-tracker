@@ -42,6 +42,7 @@ def analyse(tables, out_dir, synthetic=False):
         "tests": stats.run_all(orders, stages),
         "prediction": {k: v for k, v in evaluation.items() if not k.startswith("_")},
         "robustness": models.robustness(orders),
+        "sensitivity": sensitivity(orders, stages),
     }
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -49,6 +50,31 @@ def analyse(tables, out_dir, synthetic=False):
     (out / "results.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
     (out / "report.md").write_text(render_report(results), encoding="utf-8")
     return results
+
+
+def sensitivity(orders, stages):
+    """The hypothesis tests again, on promptly recorded orders only.
+
+    If a conclusion changes, it depends on the records restored later and is reported
+    with that caveat.
+    """
+    prompt_ids = set(orders.loc[orders["recorded_promptly"], "order_id"])
+    prompt_orders = orders[orders["order_id"].isin(prompt_ids)]
+    prompt_stages = stages[stages["order_id"].isin(prompt_ids)]
+    all_tests = stats.run_all(orders, stages)
+    prompt_tests = stats.run_all(prompt_orders, prompt_stages)
+    rows = []
+    for key, test in all_tests.items():
+        if isinstance(test, list):
+            continue
+        other = prompt_tests[key]
+        rows.append({
+            "test": key,
+            "all_p": test.get("p_value"), "all_significant": test.get("significant"),
+            "prompt_p": other.get("p_value"), "prompt_significant": other.get("significant"),
+            "prompt_status": other["status"],
+        })
+    return {"prompt_orders": len(prompt_ids), "tests": rows}
 
 
 def _p(value):
@@ -87,7 +113,21 @@ def render_report(r):
         f"- Orders with at least one stage started: {q['orders_started']}",
         f"- Colour/micro orders with a recorded paper arrival: {q['paper_arrivals_recorded']}",
         f"- Share of stage records entered later: {q['late_entry_share']}",
+        f"- Drying records left out of duration analysis (recorded as a fixed 24 h, "
+        f"not measured): {q['drying_records_not_measured']}",
+        f"- Orders recorded promptly (all stage records entered within a day): "
+        f"{q['orders_recorded_promptly']} of {q['orders']}",
+        f"- Median delay between receiving an order and entering it: "
+        f"{q['order_entry_delay_median_days']} days",
+        f"- Orders whose stored 'open orders at receipt' differed from the value recomputed "
+        f"from the data (the recomputed value is used): {q['open_orders_stored_differs']}",
         f"- Collection period: {q['first_order']} – {q['last_order']}", "",
+        "## Data provenance", "",
+        "Stage records by how long after the stage started they were entered:", "",
+        "| Entered | Stage records |", "|---|---|",
+        *[f"| {k} | {v} |" for k, v in q["entry_delay"].items()],
+        "", "Records entered later were restored by the manager after the event. "
+        "The sensitivity check below repeats the tests without them.", "",
         "## Hypothesis tests", "",
     ]
     tests = r["tests"]
@@ -127,6 +167,18 @@ def render_report(r):
             lines.append(f"- {name}: not enough data.")
         else:
             lines.append(f"- {name}: best = {c['best_model']}, MAE = {c['MAE']}")
+    s = r["sensitivity"]
+    lines += ["", "## Sensitivity: promptly recorded orders only", "",
+              f"Orders recorded promptly: {s['prompt_orders']}.", "",
+              "| Test | p (all data) | p (prompt only) | Same conclusion |", "|---|---|---|---|"]
+    for row in s["tests"]:
+        if row["all_p"] is None:
+            continue
+        if row["prompt_status"] != "ok":
+            same = "not enough prompt data"
+        else:
+            same = "yes" if row["all_significant"] == row["prompt_significant"] else "**no**"
+        lines.append(f"| {row['test']} | {row['all_p']} | {row['prompt_p'] if row['prompt_p'] is not None else '–'} | {same} |")
     lines += ["", "## Figures", ""] + [f"![{f}]({f})" for f in r["figures"]]
     return "\n".join(lines) + "\n"
 

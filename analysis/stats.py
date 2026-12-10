@@ -141,7 +141,7 @@ def duration_by_operators(stages):
     so the groups are "1" and "2+" to keep the original question comparable.
     """
     data = steps(stages)
-    data = data[data["duration_plausible"] & data["operators"].notna()]
+    data = data[data["duration_plausible"] & data["duration_measured"] & data["operators"].notna()]
     results = []
     for stage, g in data.groupby("stage"):
         results.append(compare_two_groups(
