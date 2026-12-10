@@ -4,8 +4,8 @@
 |---|---|
 | Repository | `<REPO URL>` |
 | Branch | `main` |
-| Tag | `cp3` |
-| Full commit hash | the commit tagged `cp3` (`git rev-parse cp3`); a commit cannot contain its own hash, so it is recorded in the LMS form and the evidence register |
+| Tag | `checkpoint-3` |
+| Full commit hash | the commit tagged `checkpoint-3` (`git rev-parse checkpoint-3`); a commit cannot contain its own hash, so it is recorded in the LMS form and the evidence register |
 | Deadline | `<DATE FROM LMS>` |
 
 ## Value statement
